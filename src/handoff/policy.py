@@ -1,0 +1,163 @@
+"""The support policy as code, enforced before any tool runs.
+
+The customer's agents follow a guideline document (ABCD's `guidelines.json`). The prototype
+put that document in the prompt and hoped. Here the rules that protect money and accounts are
+checked deterministically in ADK's `before_tool_callback`, against facts the tools recorded
+in session state from the system of record. A blocked call returns an error to the model,
+which can then do the missing step or escalate; it never reaches the customer's API.
+
+Rules kept in the prompt are the ones where a mistake costs courtesy, not money: greeting,
+asking for the reason, wrapping up.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+# Purchase dates in the ABCD scenarios run from July 2019 to March 2020; the policy is
+# evaluated as of a fixed day so that eligibility is reproducible.
+TODAY = date(2020, 4, 15)
+
+RETURN_WINDOW_DAYS = {"gold": None, "silver": 182, "bronze": 90, "guest": 30}
+PACKAGING_COUNTS = {"gold": True, "silver": True, "bronze": True, "guest": False}
+REFUND_METHODS = {"gift card", "add value", "paper check", "credit card", "original payment"}
+RETURN_METHODS = {"by mail", "in store", "drop off center"}
+# Address changes need 3 of these 7 (the guideline's list; "password" is never asked for here).
+ADDRESS_VERIFY_FIELDS = {"zip_code", "phone", "pin_number", "username", "email", "order_id"}
+
+
+def return_eligibility(
+    member_level: str,
+    purchase_date: str,
+    has_receipt: bool,
+    original_packaging: bool,
+    today: date = TODAY,
+) -> dict[str, Any]:
+    """Decide a return from the membership rules, and say which rule decided it."""
+    level = member_level.lower()
+    if level not in RETURN_WINDOW_DAYS:
+        return {"eligible": False, "reason": f"unknown membership level {member_level!r}"}
+    window = RETURN_WINDOW_DAYS[level]
+    if window is None:
+        return {"eligible": True, "reason": "gold members have unlimited returns"}
+    age = (today - date.fromisoformat(purchase_date)).days
+    if age <= window:
+        return {
+            "eligible": True,
+            "reason": f"bought {age} days ago, within the {window}-day window",
+        }
+    if has_receipt:
+        return {"eligible": True, "reason": "outside the window, but the customer has a receipt"}
+    if original_packaging and PACKAGING_COUNTS[level]:
+        return {"eligible": True, "reason": "outside the window, but in original packaging"}
+    missing = "no receipt" + (" or original packaging" if PACKAGING_COUNTS[level] else "")
+    return {
+        "eligible": False,
+        "reason": f"bought {age} days ago, past the {window}-day window for {level} members, "
+        f"with {missing}",
+    }
+
+
+def cancel_outcome(shipping_status: str, member_level: str) -> dict[str, Any]:
+    """The Manage Cancel guideline: what may happen to an unwanted item on an order."""
+    if shipping_status == "order received":
+        return {"action": "remove_and_refund", "reason": "not shipped yet; remove it and refund"}
+    if member_level.lower() in {"bronze", "silver", "gold"}:
+        return {
+            "action": "refund_now",
+            "reason": f"already {shipping_status}; members get the refund now and call back "
+            "for a return label when it arrives",
+        }
+    return {
+        "action": "deny",
+        "reason": f"already {shipping_status}; guests must wait for delivery and call back to "
+        "start a return",
+    }
+
+
+def _blocked(reason: str) -> dict[str, Any]:
+    return {"error": f"POLICY: {reason}", "blocked_by": "policy"}
+
+
+def _order(state: dict[str, Any], order_id: str) -> dict[str, Any] | None:
+    digits = "".join(ch for ch in str(order_id) if ch.isdigit())
+    order: dict[str, Any] | None = state.get("orders", {}).get(digits)
+    return order
+
+
+def check(tool: str, args: dict[str, Any], state: dict[str, Any]) -> dict[str, Any] | None:
+    """Return None to allow the call, or an error dict to block it."""
+    if tool in {"pull_up_account", "escalate_to_human", "check_return_eligibility"}:
+        return None
+    if not state.get("account_id"):
+        return _blocked("pull up the customer's account first (full name or account ID)")
+    verified = set(state.get("verified_fields", []))
+
+    if tool == "offer_refund":
+        order = _order(state, args.get("order_id", ""))
+        if order is None:
+            return _blocked("look up the order with get_order before refunding")
+        if order["account_id"] != state["account_id"]:
+            return _blocked("that order belongs to a different account")
+        method = str(args.get("method", "")).lower()
+        if method not in REFUND_METHODS:
+            return _blocked(f"refund method must be one of {sorted(REFUND_METHODS)}")
+        items = {i["name"].lower(): i["amount"] for i in order["items"]}
+        item = str(args.get("item", "")).lower()
+        if item not in items:
+            return _blocked(f"item is not on the order; items are {sorted(items)}")
+        amount = float(args.get("amount", 0))
+        if amount > items[item] + 1e-9:
+            return _blocked(f"refund of {amount} exceeds the item's price of {items[item]}")
+        if state.get("validated_order") == order["order_id"]:
+            return None  # refund flows: purchase validated
+        if {"order_id"} <= verified and len(verified) >= 2:
+            outcome = cancel_outcome(order["shipping_status"], state.get("member_level", ""))
+            if outcome["action"] == "deny":
+                return _blocked(outcome["reason"])
+            return None  # cancel flow: identity verified with the order id
+        return _blocked(
+            "validate the purchase (username, email, order ID) or verify identity including "
+            "the order ID before refunding"
+        )
+
+    if tool == "cancel_item":
+        order = _order(state, args.get("order_id", ""))
+        if order is None:
+            return _blocked("look up the order with get_order before cancelling")
+        if not ({"order_id"} <= verified and len(verified) >= 2):
+            return _blocked("verify identity, including the order ID, before changing an order")
+        if order["shipping_status"] != "order received":
+            return _blocked(
+                f"the order is already {order['shipping_status']}; it cannot be "
+                "cancelled, follow the refund rules instead"
+            )
+        return None
+
+    if tool == "create_return":
+        order = _order(state, args.get("order_id", ""))
+        if order is None:
+            return _blocked("look up the order with get_order before creating a return")
+        if state.get("validated_order") != order["order_id"]:
+            return _blocked("validate the purchase (username, email, order ID) first")
+        if str(args.get("method", "")).lower() not in RETURN_METHODS:
+            return _blocked(f"return method must be one of {sorted(RETURN_METHODS)}")
+        verdict = return_eligibility(
+            state.get("member_level", ""),
+            order["purchase_date"],
+            order["receipt_on_file"],
+            order["original_packaging"],
+        )
+        if not verdict["eligible"]:
+            return _blocked(f"not eligible for a return: {verdict['reason']}")
+        return None
+
+    if tool == "update_address":
+        if len(verified & ADDRESS_VERIFY_FIELDS) < 3:
+            return _blocked(
+                "verify identity with 3 of: zip code, phone, PIN, username, email, order ID"
+            )
+        return None
+
+    return None  # remaining tools are read-only or checked by the API itself

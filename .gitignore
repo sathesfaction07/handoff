@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+dist/
+*.egg-info/
+.coverage
+coverage.xml
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+.terraform/
+*.tfstate*
+# The ABCD dataset is downloaded by scripts/fetch_abcd.py; only derived scenarios are committed.
+data/raw/
+# Live eval runs write here; finished reports are copied into reports/ deliberately.
+runs/

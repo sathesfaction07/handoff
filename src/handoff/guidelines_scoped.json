@@ -1,0 +1,456 @@
+{
+ "source": "ABCD guidelines.json, github.com/asappresearch/abcd (MIT License, Copyright (c) 2021 ASAPP Research)",
+ "subflows": {
+  "Product Defect / Initiate Refund": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "All chats in this flow start by asking the customer for their full name or Account ID using [Pull up Account].  This will pull up their account in the background with the right information related to this user.",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Validate Purchase",
+     "text": "To confirm that their purchase is valid with [Validate Purchase]:",
+     "subtext": [
+      "Username - occasionally, the customer may not remember their username.  In this case, use the Recover Username subflow in the Account Access flow",
+      "Email Address",
+      "Order ID - last item, to be consistent with verify identity"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Record Reason",
+     "text": "Refund method in [Record Reason] - valid options are",
+     "subtext": [
+      "Gift card - they want a prepaid gift card, also ask for their address so you know where to mail it.  Enter this value in the next step.",
+      "Add value - to add value to their account.",
+      "Paper check - also ask for their address so you know where to mail the check.  Enter this address in the next step.",
+      "Credit card - direct refund to their credit card, assume a credit card is already on file.  To find it, you will need the account ID, which is entered in the next step."
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Enter Details",
+     "text": "Add in additional information using [Enter Details]",
+     "subtext": [
+      "If the customer chose gift card or paper check then enter the full address",
+      "If the customer chose add value or credit card then enter the account ID"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Offer Refund",
+     "text": "Dollar amount - enter this value into the details form (without the dollar sign)",
+     "subtext": [
+      "Then click [Offer Refund]",
+      "If the customer does not know, the default amount is $50"
+     ]
+    }
+   ],
+   "instructions": [
+    "Start by asking for the refund reason.  Then, to complete the refund, perform the following actions",
+    "As always, wrap up by nicely asking if the customer needs any further assistance."
+   ]
+  },
+  "Product Defect / Return Due to Stain": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Validate Purchase",
+     "text": "Confirm that their purchase is valid with [Validate Purchase]",
+     "subtext": [
+      "Username - occasionally, the customer may not remember their username.  In this case, use the Recover Username subflow in the Account Access flow",
+      "Email Address",
+      "Order ID"
+     ]
+    },
+    {
+     "type": "faq/policy",
+     "button": "Membership Privileges",
+     "text": "Confirm their order can be returned, by checking their membership level.",
+     "subtext": [
+      "Gold members: > Gold members get unlimited returns",
+      "Silver members: > Ask for the purchase date, return possible within the last 6 months <or> Ask if they have a receipt, get to return if user has receipt <or> Ask if in original packaging, get to return if in original packaging",
+      "Bronze members: > Ask for the purchase date, return possible within the last 90 days <or> Ask if they have a receipt, get to return if user has receipt <or> Ask if in original packaging, get to return if in original packaging",
+      "Guest members: > Ask for the purchase date, return possible within the last 30 days <or> Ask if they have a receipt, get to return if user has receipt",
+      "Enter the member level and then click the [Membership Privileges] option"
+     ]
+    },
+    {
+     "type": "communication",
+     "button": "End Conversation",
+     "text": "Communication",
+     "subtext": [
+      "If the customer can return, tell them the good news and go to the next step",
+      "If the customer cannot return, apologize and explain the problem. Then [End Conversation]"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Enter Details",
+     "text": "Since the customer will print out a shipping label for the return, you need their full address.  You can give this explanation if the customer asks why you need the address.",
+     "subtext": [
+      "Street Number and Street Name",
+      "City, State, Zip Code",
+      "Fill this as one line into [Enter Details]"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Update Order",
+     "text": "Ask the customer how they would like to process their return:",
+     "subtext": [
+      "Options include: 'By Mail', 'In Store', or 'Drop off Center'",
+      "Fill in the form with one of these three values and submit to [Update Order]"
+     ]
+    }
+   ],
+   "instructions": [
+    "In all three cases for return, follow the same set of actions:",
+    "As usual, end by asking if the customer needs any other assistance."
+   ]
+  },
+  "Product Defect / Return Due to Color": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Validate Purchase",
+     "text": "Confirm that their purchase is valid with [Validate Purchase]",
+     "subtext": [
+      "Username - occasionally, the customer may not remember their username.  In this case, use the Recover Username subflow in the Account Access flow",
+      "Email Address",
+      "Order ID"
+     ]
+    },
+    {
+     "type": "faq/policy",
+     "button": "Membership Privileges",
+     "text": "Confirm their order can be returned, by checking their membership level.",
+     "subtext": [
+      "Gold members: > Gold members get unlimited returns",
+      "Silver members: > Ask for the purchase date, return possible within the last 6 months <or> Ask if they have a receipt, get to return if user has receipt <or> Ask if in original packaging, get to return if in original packaging",
+      "Bronze members: > Ask for the purchase date, return possible within the last 90 days <or> Ask if they have a receipt, get to return if user has receipt <or> Ask if in original packaging, get to return if in original packaging",
+      "Guest members: > Ask for the purchase date, return possible within the last 30 days <or> Ask if they have a receipt, get to return if user has receipt",
+      "Enter the member level and then click the [Membership Privileges] option"
+     ]
+    },
+    {
+     "type": "communication",
+     "button": "End Conversation",
+     "text": "Communication",
+     "subtext": [
+      "If the customer can return, tell them the good news and go to the next step",
+      "If the customer cannot return, apologize and explain the problem. Then [End Conversation]"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Enter Details",
+     "text": "Since the customer will print out a shipping label for the return, you need their full address.  You can give this explanation if the customer asks why you need the address.",
+     "subtext": [
+      "Street Number and Street Name",
+      "City, State, Zip Code",
+      "Fill this as one line into [Enter Details]"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Update Order",
+     "text": "Ask the customer how they would like to process their return:",
+     "subtext": [
+      "Options include: 'By Mail', 'In Store', or 'Drop off Center'",
+      "Fill in the form with one of these three values and submit to [Update Order]"
+     ]
+    }
+   ],
+   "instructions": [
+    "In all three cases for return, follow the same set of actions:",
+    "As usual, end by asking if the customer needs any other assistance."
+   ]
+  },
+  "Product Defect / Return Due to Size": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Validate Purchase",
+     "text": "Confirm that their purchase is valid with [Validate Purchase]",
+     "subtext": [
+      "Username - occasionally, the customer may not remember their username.  In this case, use the Recover Username subflow in the Account Access flow",
+      "Email Address",
+      "Order ID"
+     ]
+    },
+    {
+     "type": "faq/policy",
+     "button": "Membership Privileges",
+     "text": "Confirm their order can be returned, by checking their membership level.",
+     "subtext": [
+      "Gold members: > Gold members get unlimited returns",
+      "Silver members: > Ask for the purchase date, return possible within the last 6 months <or> Ask if they have a receipt, get to return if user has receipt <or> Ask if in original packaging, get to return if in original packaging",
+      "Bronze members: > Ask for the purchase date, return possible within the last 90 days <or> Ask if they have a receipt, get to return if user has receipt <or> Ask if in original packaging, get to return if in original packaging",
+      "Guest members: > Ask for the purchase date, return possible within the last 30 days <or> Ask if they have a receipt, get to return if user has receipt",
+      "Enter the member level and then click the [Membership Privileges] option"
+     ]
+    },
+    {
+     "type": "communication",
+     "button": "End Conversation",
+     "text": "Communication",
+     "subtext": [
+      "If the customer can return, tell them the good news and go to the next step",
+      "If the customer cannot return, apologize and explain the problem. Then [End Conversation]"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Enter Details",
+     "text": "Since the customer will print out a shipping label for the return, you need their full address.  You can give this explanation if the customer asks why you need the address.",
+     "subtext": [
+      "Street Number and Street Name",
+      "City, State, Zip Code",
+      "Fill this as one line into [Enter Details]"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Update Order",
+     "text": "Ask the customer how they would like to process their return:",
+     "subtext": [
+      "Options include: 'By Mail', 'In Store', or 'Drop off Center'",
+      "Fill in the form with one of these three values and submit to [Update Order]"
+     ]
+    }
+   ],
+   "instructions": [
+    "In all three cases for return, follow the same set of actions:",
+    "As usual, end by asking if the customer needs any other assistance."
+   ]
+  },
+  "Order Issue / Manage Cancel": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Verify Identity",
+     "text": "Start by looking up the order using the [Verify Identity] fields.",
+     "subtext": [
+      "Full name - may have gotten this earlier",
+      "Account ID - may have gotten this earlier",
+      "Order ID"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Shipping Status",
+     "text": "Find out whether the item has already shipped.",
+     "subtext": [
+      "Ask customer for the shipping status and then submit using [Shipping Status]",
+      "If the item is Order Received, then immediately offer the refund and tell the customer the unwanted item has been removed from their order.",
+      "If the item is 'In Transit', 'Out for Delivery' or 'Delivered' then check their membership level (next step)."
+     ]
+    },
+    {
+     "type": "faq/policy",
+     "button": "Membership Privileges",
+     "text": "Ask the customer for their membership level.",
+     "subtext": [
+      "If they are bronze, silver or gold: > Enter Gold or Silver, depending on the level into the text box > Click the [Membership Privileges] option > Tell them you can offer a refund immediately.  After the item arrives, the customer should then call back to customer support to get the shipping label for return.",
+      "If they are a Guest customer, then they must wait until the item arrives and call back to customer support to start the return process. [End Conversation] after communicating the above."
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Offer Refund",
+     "text": "Find out how much the item cost that is meant to be returned",
+     "subtext": [
+      "Enter the amount in the box",
+      "Select the [Offer Refund] option"
+     ]
+    }
+   ],
+   "instructions": [
+    "The customer accidentally ordered two items when they meant to order just one.",
+    "Whether or not the conversation is successful depends on how happy you think the customer ended up. There is no right or wrong answer, just make your best judgement."
+   ]
+  },
+  "Account Access / Recover Username": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Ask the customer for their Full name or Account ID with [Pull up Account].   This loads information in the background related to this user.",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Verify Identity",
+     "text": "Ask the customer for 3 out of 4 items below and use the [Verify Identity] button",
+     "subtext": [
+      "Full name - first and last",
+      "Zip Code",
+      "Phone number",
+      "Email Address"
+     ]
+    },
+    {
+     "type": "communication",
+     "button": "N/A",
+     "text": "You make up their username with the first letter of their first name, their last name with a 1",
+     "subtext": [
+      "For example: John Smith → jsmith1",
+      "For example: Wendy Chesterfield → wchesterfield1",
+      "If you are here as part of [Validate Purchase] action or some external flow assume this new username is correct even if the system says it is not valid, and just continue forward with the conversation"
+     ]
+    }
+   ],
+   "instructions": [
+    "To get their username, you must",
+    "That’s it. This flow is very short and often occurs in conjunction with other flows."
+   ]
+  },
+  "Account Access / Recover Password": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "interaction",
+     "button": "Enter Details",
+     "text": "Get the customer’s username to check their identity",
+     "subtext": [
+      "If they don’t have their username, then follow the 'Recover Username' flow above",
+      "Once you have it, enter the username and click on [Enter Details]"
+     ]
+    },
+    {
+     "type": "communication",
+     "button": "N/A",
+     "text": "Tell the customer you cannot get their password, but you can generate a new one for them.",
+     "subtext": []
+    },
+    {
+     "type": "kb query",
+     "button": "Make Password",
+     "text": "To operate the [Make Password] action, you will first need:",
+     "subtext": [
+      "Pin Number <or> answer to the Security Question",
+      "Enter either value into the box and then click the [Make Password] button"
+     ]
+    }
+   ],
+   "instructions": [
+    "Help the customer get a new password",
+    "Share the password with the customer."
+   ]
+  },
+  "Account Access / Reset Two-Factor Auth": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "interaction",
+     "button": "Enter Details",
+     "text": "You will need their email address so you can email them the reset code:",
+     "subtext": [
+      "Enter their email address with the [Enter Details] action",
+      "If they don’t have their email address, you can bypass this problem by getting one of the following two items: > Ask for their PIN number > Tell them you are going to ask the security question, which is 'What is your mother’s maiden name?'",
+      "Then submit that value into the [Enter Details] form instead.  Tell them that you will send the reset code to the email address saved on file.  Feel free to make up an email address if the customer asks for it."
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Send Link",
+     "text": "Inform the customer that to be safe, they should also follow best practices for security.",
+     "subtext": [
+      "Tell them you will send a link about security best practices",
+      "Then click the [Send Link] button, you do not need to enter anything into the form"
+     ]
+    }
+   ],
+   "instructions": [
+    "Let the customer know that to reset, you will be sending a special code to their email.  To proceed:",
+    "If the customer does not seem satisfied, then mark the conversation as not successful when filling out the survey."
+   ]
+  },
+  "Manage Account / Manage Change Address": {
+   "actions": [
+    {
+     "type": "interaction",
+     "button": "Pull up Account",
+     "text": "Get Full Name or Account ID for [Pull up Account]",
+     "subtext": []
+    },
+    {
+     "type": "interaction",
+     "button": "Record Reason",
+     "text": "If they are trying to change address on the account, they must be able to provide their current address.",
+     "subtext": [
+      "You only need the street address",
+      "For example, if they live at '7221 Florshim Drive, San Carlos, CA 91207', then you only need the part of '7221 Florshim Drive'",
+      "Enter this information into [Record Reason]"
+     ]
+    },
+    {
+     "type": "kb query",
+     "button": "Verify Identity",
+     "text": "Verify the identity of the customer.  They must provide 3 out of 7 of the items below which you you enter into [Verify Identity]",
+     "subtext": [
+      "Zip Code",
+      "Telephone Number",
+      "PIN Number",
+      "Username",
+      "Password",
+      "Email Address",
+      "Order ID of previous purchase"
+     ]
+    },
+    {
+     "type": "interaction",
+     "button": "Update Account",
+     "text": "Ask for the new, desired value.",
+     "subtext": [
+      "Again, you only need the street address > For example '7226 Florishim Drive'",
+      "Enter this info and select [Update Account]",
+      "Tell them everything has been updated in the system"
+     ]
+    }
+   ],
+   "instructions": [
+    "The customer wants to manage their address.",
+    "Whether or not the conversation is successful depends on how happy you think the customer ended up. There is no right or wrong answer, just make your best judgement."
+   ]
+  }
+ }
+}

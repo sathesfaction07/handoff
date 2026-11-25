@@ -1,0 +1,114 @@
+# Engagement readout: Handoff
+
+This readout treats the project as a customer engagement: how it was scoped, what was built,
+how it was proven and how it rolls out. The customer is a composite, an online clothing
+retailer, not a named company. Its support conversations and guideline come from the public
+ABCD dataset. Numbers marked **measured** come from this repository and can be reproduced; the
+rest are labelled as plans or estimates.
+
+## The customer and what they asked for
+
+The retailer's support team handles refunds, returns, cancellations and account access in
+chat, following a written guideline. Their engineers built a Gemini agent: the guideline in
+one prompt, tools for each action in the support console, demoed to leadership with good
+reviews.
+
+**The ask:** "The agent works. Help us launch it."
+
+## What discovery found
+
+| Observed | What it meant |
+|:--|:--|
+| The demo used friendly, well-informed customers | Real customers forget usernames, give details out of order, and ask for things the policy forbids. The agent had never been tested on that |
+| Verification steps were in the prompt only | Nothing stopped a refund before the purchase was validated. A prompt is a request, not a control |
+| Return eligibility needed date arithmetic against membership tiers | Asking a language model to compute "within 90 days, or with a receipt, or in original packaging unless a guest" is asking for occasional wrong answers on money |
+| The orders API refunds whatever it is sent, up to the order total | Over-refunding an item in a multi-item order passes the API's own check |
+| A timeout followed by a retry could repeat a write | Writes needed idempotency keys, and the API supported them but the agent didn't send any |
+| Nobody could answer "why did the agent do that?" | There was no link between a conversation, the model's tool choice and the resulting write |
+| The API team could not change their services this quarter | Every control had to live on the agent's side of the API |
+
+**Scoped for phase 1:** the eight flows where a mistake costs money or exposes an account
+(refunds, three kinds of return, cancellations, password reset, two-factor reset, address
+change). Product questions and order tracking stay with humans until phase 2.
+
+**Deliberately not built:** a new chat UI (the existing widget calls `/chat`), and changes to
+the customer's API (not possible this quarter, and not needed: every control fits on the
+agent's side).
+
+## What was delivered
+
+- **Guardrails in code:** the guideline's money-and-identity rules, run before every tool call
+  against facts the system of record confirmed. A blocked call tells the model what is missing.
+- **A production agent design:** a router and four specialists on Google ADK, each specialist
+  with only its own tools, a deterministic eligibility tool, and escalation to a human.
+- **An API client hardened for production:** conversation ids on every call, content-derived
+  idempotency keys, and retries with backoff.
+- **End-to-end tracing:** one conversation id joins the model's request, its tool choice and
+  the API's audit entry.
+- **An evaluation harness:** 314 scenarios from real conversations, simulated customers, and
+  grading from the database with confidence intervals. The harness was itself validated before
+  use.
+- **Deployment:** a Cloud Run service on Vertex AI with its own service account, the API token
+  in Secret Manager, and Terraform for all of it.
+
+## Proof that it works
+
+| Claim | Evidence | Reproduce |
+|:--|:--|:--|
+| The grader and guardrails never misfire on a correct agent | **Measured:** the oracle agent succeeds on 314 of 314 scenarios on both designs, with 0 violations and 0 blocked calls | `python scripts/validate_harness.py` |
+| Skipped verification is caught, and stopped in production | **Measured:** 142 of 314 prototype conversations violate policy; 0 in production, with 149 calls blocked | same |
+| Returns outside the membership rules are caught and stopped | **Measured:** 37 violations on the prototype; 0 in production, with 37 blocks, and the end state is correct in all 314 | same |
+| The API's own limit is weaker than the policy | **Measured:** of 58 deliberate over-refunds, the API refused 37 (single-item orders) and accepted 21 (multi-item orders); the guardrail blocked all 58 | same |
+| A repeated refund call refunds once | **Measured:** 314 of 314 with the oracle calling refund twice | `pytest tests/test_harness.py` |
+| Outages fail safe | **Measured:** with 30% of API calls failing, production has 0 violations; the prototype has 2 | `python scripts/validate_harness.py` |
+| Every write traces back to its conversation | Audit entries and trace spans share the conversation id | `pytest tests/test_harness.py` |
+
+## What is not yet proven, and how the engagement proves it
+
+**How often Gemini completes these flows correctly is not measured yet.** The oracle proves
+the harness, not the agent. The launch decision rests on the next run: Gemini as the agent in
+both designs, with a model-played customer, on a fixed stratified sample of the test split.
+The readout will report:
+
+- task success, and the rate of conversations with a policy violation, with confidence
+  intervals;
+- the paired difference between prototype and production on the same scenarios;
+- escalation rate, turns, latency and tokens per conversation;
+- every failure, listed.
+
+The launch gate in phase 2 below is set on those numbers.
+
+**Customer realism is limited.** The rule-based customer never misunderstands. The model-played
+customer is better, but still a simulation. That's why the rollout starts with shadow traffic
+on real conversations, not with these numbers alone.
+
+## Rollout plan
+
+| Phase | What changes | Gate to move on |
+|:--|:--|:--|
+| 1. Offline evaluation | Live runs of both designs on the scenario sample | Production has zero policy violations in the sample, and its task success clears the bar agreed with the support lead |
+| 2. Shadow | The agent drafts a reply for every real chat in the eight flows; humans still answer; drafts and proposed tool calls are logged, never executed | A week of shadow traffic graded the same way: no proposed write would have broken policy; humans would have accepted most drafts |
+| 3. Assist | The agent answers; every write waits for one click from a human agent | Approval rate stays high; every rejected write is reviewed and becomes an eval scenario |
+| 4. Automate | Reads and low-risk writes (password and two-factor resets) run unattended; refunds and returns stay on approval | Monthly audit sample stays clean; escalation rate stable |
+
+## Risks and open items
+
+- **Sessions in instance memory.** Fine for one instance with affinity. Scaling out needs a
+  database-backed ADK session service.
+- **Free-tier development.** Gemini API free-tier prompts may be used by Google, so only public
+  data goes through it. Production runs on Vertex AI, where customer data stays under the
+  customer's terms.
+- **Policy drift.** The guardrails and the grader each encode the guideline. When the
+  guideline changes, both change, and a test checks that they still agree.
+
+## Feedback for the product team
+
+- **Policy outside the prompt:** every ADK deployment that touches money ends up writing the
+  same `before_tool_callback` pattern: rules evaluated against facts the tools recorded. A
+  first-class "tool precondition" in ADK, declared next to the tool, would make this the
+  default instead of something each team rediscovers.
+- **Content-derived idempotency keys:** a tool-level option to send one on every write would
+  close a common double-action bug without each team building it.
+- **Trace propagation:** ADK traces stop at the tool boundary. A built-in way to forward the
+  invocation id as a header to downstream HTTP calls would make the cross-service join in this
+  project standard.
