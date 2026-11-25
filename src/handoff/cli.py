@@ -14,8 +14,13 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCENARIOS = ROOT / "data" / "scenarios.jsonl"
-# Model-side outages say nothing about the agent: free-tier quota (429) and overload (503).
-QUOTA = re.compile(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|quota", re.IGNORECASE)
+# Outages say nothing about the agent: free-tier quota (429), model overload (503), and a
+# network that cannot reach the model at all.
+QUOTA = re.compile(
+    r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|quota"
+    r"|ConnectError|ConnectTimeout|ReadTimeout|RemoteProtocolError",
+    re.IGNORECASE,
+)
 
 
 def _quiet() -> None:
