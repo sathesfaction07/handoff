@@ -16,6 +16,7 @@ def test_chat_runs_the_production_agent_end_to_end(by_flow):
     api = CustomerApi(transport=httpx.ASGITransport(app=create_app(store)))
     web = TestClient(create_server(OracleLlm(model="oracle", scenario=s), api))
     assert web.get("/healthz").json() == {"status": "ok"}
+    assert "Support chat" in web.get("/").text
     first = web.post("/chat", json={"message": s.opening}).json()
     assert first["tool_calls"] == ["transfer_to_agent", "pull_up_account", "send_two_factor_reset"]
     assert "anything else" in first["reply"]

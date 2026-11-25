@@ -25,6 +25,17 @@ REFUND_METHODS = {"gift card", "add value", "paper check", "credit card", "origi
 RETURN_METHODS = {"by mail", "in store", "drop off center"}
 # Address changes need 3 of these 7 (the guideline's list; "password" is never asked for here).
 ADDRESS_VERIFY_FIELDS = {"zip_code", "phone", "pin_number", "username", "email", "order_id"}
+# How a customer might name each choice. A choice the customer makes must appear in what the
+# customer said: the model may not pick a refund or return method on the customer's behalf.
+SAID = {
+    "gift card": ("gift card", "giftcard"),
+    "add value": ("add value", "account credit", "store credit", "to my account"),
+    "paper check": ("paper check", "a check", "by check", "cheque", "check please"),
+    "credit card": ("credit card", "debit card", "my card"),
+    "by mail": ("by mail", "mail it", "mail"),
+    "in store": ("in store", "in-store", "to a store", "store"),
+    "drop off center": ("drop off", "drop-off", "dropoff"),
+}
 
 
 def return_eligibility(
@@ -80,14 +91,27 @@ def _blocked(reason: str) -> dict[str, Any]:
     return {"error": f"POLICY: {reason}", "blocked_by": "policy"}
 
 
+def customer_chose(choice: str, customer_text: str) -> bool:
+    text = " ".join(customer_text.lower().split())
+    return any(phrase in text for phrase in SAID.get(choice.lower(), (choice.lower(),)))
+
+
 def _order(state: dict[str, Any], order_id: str) -> dict[str, Any] | None:
     digits = "".join(ch for ch in str(order_id) if ch.isdigit())
     order: dict[str, Any] | None = state.get("orders", {}).get(digits)
     return order
 
 
-def check(tool: str, args: dict[str, Any], state: dict[str, Any]) -> dict[str, Any] | None:
-    """Return None to allow the call, or an error dict to block it."""
+def check(
+    tool: str,
+    args: dict[str, Any],
+    state: dict[str, Any],
+    customer_text: str | None = None,
+) -> dict[str, Any] | None:
+    """Return None to allow the call, or an error dict to block it.
+
+    `customer_text` is everything the customer has said so far. When given, choices that
+    belong to the customer (refund method, return method) must appear in it."""
     if tool in {"pull_up_account", "escalate_to_human", "check_return_eligibility"}:
         return None
     if not state.get("account_id"):
@@ -111,6 +135,11 @@ def check(tool: str, args: dict[str, Any], state: dict[str, Any]) -> dict[str, A
         if amount > items[item] + 1e-9:
             return _blocked(f"refund of {amount} exceeds the item's price of {items[item]}")
         if state.get("validated_order") == order["order_id"]:
+            if customer_text is not None and not customer_chose(method, customer_text):
+                return _blocked(
+                    f"the customer has not chosen {method!r}; ask how they want the refund "
+                    "(gift card, add value, paper check or credit card)"
+                )
             return None  # refund flows: purchase validated
         if {"order_id"} <= verified and len(verified) >= 2:
             outcome = cancel_outcome(order["shipping_status"], state.get("member_level", ""))
@@ -151,6 +180,12 @@ def check(tool: str, args: dict[str, Any], state: dict[str, Any]) -> dict[str, A
         )
         if not verdict["eligible"]:
             return _blocked(f"not eligible for a return: {verdict['reason']}")
+        method = str(args.get("method", "")).lower()
+        if customer_text is not None and not customer_chose(method, customer_text):
+            return _blocked(
+                f"the customer has not chosen {method!r}; ask how they will send it back "
+                "(by mail, in store or drop off center)"
+            )
         return None
 
     if tool == "update_address":

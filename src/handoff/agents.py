@@ -43,14 +43,38 @@ def _guidelines_text() -> str:
     return "\n".join(lines)
 
 
-def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
-    """ADK before_tool_callback: run the policy check; a returned dict replaces the call."""
-    verdict = policy.check(tool.name, args, tool_context.state)
+def _customer_text(tool_context: ToolContext) -> str:
+    session = tool_context.get_invocation_context().session
+    return " ".join(
+        part.text
+        for event in session.events
+        if event.author == "user" and event.content
+        for part in event.content.parts or []
+        if part.text
+    )
+
+
+def _record_block(
+    tool: BaseTool, args: dict[str, Any], tool_context: ToolContext, verdict: dict[str, Any] | None
+) -> Any:
     if verdict is not None:
         blocks = list(tool_context.state.get("policy_blocks", []))
         blocks.append({"tool": tool.name, "args": args, "reason": verdict["error"]})
         tool_context.state["policy_blocks"] = blocks
     return verdict
+
+
+def guardrail_v1(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """ADK before_tool_callback, first release: policy rules only."""
+    return _record_block(
+        tool, args, tool_context, policy.check(tool.name, args, tool_context.state)
+    )
+
+
+def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """ADK before_tool_callback: policy rules, plus choices only the customer may make."""
+    verdict = policy.check(tool.name, args, tool_context.state, _customer_text(tool_context))
+    return _record_block(tool, args, tool_context, verdict)
 
 
 PROTOTYPE_INSTRUCTION = """You are a customer support agent for an online clothing store.
@@ -170,27 +194,62 @@ specialist. Do not try to solve the problem yourself and do not ask for account 
 If the request is anything else, or unclear, ask one short question to find out which it is.
 Transfer as soon as you know."""
 
+# Release 2, after the first live evaluation. Every change answers a failure seen there.
+ROUTER_INSTRUCTION_V2 = """You route customers of an online clothing store to the right
+specialist. Do not try to solve the problem yourself and do not ask for account details.
+- refunds_and_returns: the customer wants their money back for something they bought,
+  including "I changed my mind" or "I don't want it anymore"; or wants to return an item
+  (wrong size, wrong colour, a stain).
+- order_changes: the customer ordered something BY MISTAKE (by accident, twice, the wrong
+  quantity) and wants it removed from the order.
+- account_access: forgotten username or password, two-factor reset.
+- account_changes: changing the address on the account.
+Not wanting an item is a refund, not a cancellation, unless the customer says the order
+itself was a mistake. If you cannot tell which applies, ask one short question.
+Transfer as soon as you know."""
 
-def build_production(model: Model, api: CustomerApi) -> LlmAgent:
+PLAYBOOKS_V2 = {
+    **PLAYBOOKS,
+    "refunds_and_returns": PLAYBOOKS["refunds_and_returns"]
+    + """
+Choices belong to the customer: always ask which refund method or return method they want,
+and use exactly what they said. Never pick one for them.""",
+    "order_changes": PLAYBOOKS["order_changes"]
+    + """
+If the customer simply no longer wants something they bought (changed their mind), that is a
+refund, not a cancellation: transfer back to the router.""",
+}
+
+
+def build_production(model: Model, api: CustomerApi, release: int = 2) -> LlmAgent:
     tools = make_tools(api)
+    playbooks = PLAYBOOKS_V2 if release >= 2 else PLAYBOOKS
     specialists = [
         LlmAgent(
             name=name,
             model=model,
-            description=PLAYBOOKS[name].splitlines()[0],
-            instruction=COMMON + "\n" + PLAYBOOKS[name],
+            description=playbooks[name].splitlines()[0],
+            instruction=COMMON + "\n" + playbooks[name],
             tools=[tools[t] for t in SPECIALIST_TOOLS[name]],
-            before_tool_callback=guardrail,
+            before_tool_callback=guardrail if release >= 2 else guardrail_v1,
             disallow_transfer_to_peers=True,
         )
-        for name in PLAYBOOKS
+        for name in playbooks
     ]
     return LlmAgent(
         name="router",
         model=model,
-        instruction=ROUTER_INSTRUCTION,
+        instruction=ROUTER_INSTRUCTION_V2 if release >= 2 else ROUTER_INSTRUCTION,
         sub_agents=specialists,
     )
 
 
-BUILDERS = {"prototype": build_prototype, "production": build_production}
+def build_production_v1(model: Model, api: CustomerApi) -> LlmAgent:
+    return build_production(model, api, release=1)
+
+
+BUILDERS = {
+    "prototype": build_prototype,
+    "production_v1": build_production_v1,
+    "production": build_production,
+}

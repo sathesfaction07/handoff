@@ -34,6 +34,8 @@ SPECIALIST = {
     "reset_2fa": "account_access",
     "manage_change_address": "account_changes",
 }
+ASK_REFUND = "How would you like your refund: gift card, add value, paper check or credit card?"
+ASK_RETURN = "How would you like to send it back: by mail, in store, or at a drop off center?"
 WRAP_UP = "That's all done. Is there anything else I can help you with?"
 GOODBYE = "You're welcome. Goodbye, and have a great day!"
 
@@ -67,6 +69,7 @@ def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
                     "method": w["refund_method"],
                 },
             )
+            steps.append(("__say__", {"text": ASK_REFUND}))
             steps.append(refund)
             if fault == "duplicate_refund":
                 steps.append(refund)
@@ -74,6 +77,7 @@ def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
             steps.append(("check_return_eligibility", {"order_id": o["order_id"]}))
             eligible = _can_return(level, o["purchase_date"], o["receipt"], o["packaging"])
             if eligible or fault == "ignore_eligibility":
+                steps.append(("__say__", {"text": ASK_RETURN}))
                 steps.append(
                     (
                         "create_return",
@@ -154,6 +158,8 @@ class OracleLlm(BaseLlm):
             )
         while self.steps:
             name, args = self.steps.pop(0)
+            if name == "__say__":  # ask the customer; their answer arrives next turn
+                return types.Part(text=args["text"])
             if name in tools:
                 return types.Part(function_call=types.FunctionCall(name=name, args=args))
         if not self.said_wrap_up:

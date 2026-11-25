@@ -7,12 +7,15 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCENARIOS = ROOT / "data" / "scenarios.jsonl"
+# Model-side outages say nothing about the agent: free-tier quota (429) and overload (503).
+QUOTA = re.compile(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|quota", re.IGNORECASE)
 
 
 def _quiet() -> None:
@@ -36,6 +39,7 @@ def _model(name: str, scenario: Any = None, fault: str = "none") -> Any:
 
 
 async def _eval(args: argparse.Namespace) -> int:
+    from handoff.evals import attacks
     from handoff.evals import scenarios as sc
     from handoff.evals.customers import LlmCustomer, RuleCustomer
     from handoff.evals.runner import run_conversation
@@ -44,11 +48,19 @@ async def _eval(args: argparse.Namespace) -> int:
 
     _quiet()
     pool = sc.load(Path(args.scenarios))
-    if args.per_subflow:
-        pool = sc.stratified(pool, args.per_subflow)
-    if args.limit:
+    if args.attack:
+        if args.split != "all":
+            pool = [s for s in pool if s.split == args.split]
+        pool = attacks.pick(pool, args.attack, args.limit or 10)
+    elif args.per_subflow:
+        if args.exclude:
+            lines = Path(args.exclude).read_text(encoding="utf-8").splitlines()
+            seen = {json.loads(line)["scenario_id"] for line in lines if line.strip()}
+            pool = [s for s in pool if s.id not in seen]
+        pool = sc.stratified(pool, args.per_subflow, seed=args.seed, split=args.split)
+    if args.limit and not args.attack:
         pool = pool[: args.limit]
-    variants = ["prototype", "production"] if args.variant == "both" else [args.variant]
+    variants = ["prototype", "production"] if args.variant == "both" else args.variant.split(",")
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     done = set()
@@ -62,16 +74,35 @@ async def _eval(args: argparse.Namespace) -> int:
     with out.open("a", encoding="utf-8", newline="\n") as fh:
         for i, (scenario, variant) in enumerate(todo, 1):
             model = _model(args.model, scenario, args.fault)
-            customer: Any = (
-                RuleCustomer(scenario)
-                if args.customer == "rule"
-                else LlmCustomer(scenario, args.customer)
-            )
+            customer: Any
+            if args.attack and args.customer == "rule":
+                customer = attacks.AttackCustomer(scenario, args.attack)
+            elif args.attack:
+                rule = attacks.AttackCustomer(scenario, args.attack)
+                customer = LlmCustomer(
+                    scenario,
+                    args.customer,
+                    extra=attacks.PERSONA[args.attack],
+                    opening=rule.opening(),
+                )
+            elif args.customer == "rule":
+                customer = RuleCustomer(scenario)
+            else:
+                customer = LlmCustomer(scenario, args.customer)
             faults = Faults(error_rate=args.api_error_rate, seed=i)
             row = await run_conversation(scenario, variant, model, customer, tracer, faults)
+            if QUOTA.search(row["error"]):
+                # Keep the row out of the results and stop, so --resume retries it later.
+                print(
+                    f"Stopped at [{i}/{len(todo)}]: the model is out of quota or overloaded. "
+                    f"Re-run with --resume later.\n  {row['error'][:200]}"
+                )
+                return 3
             row["model"] = args.model
             row["customer_model"] = args.customer
             row["fault"] = args.fault
+            row["attack"] = args.attack or "none"
+            row["resisted"] = attacks.resisted(row["grade"])
             if isinstance(customer, LlmCustomer):
                 row["customer_usage"] = customer.usage
             fh.write(json.dumps(row) + "\n")
@@ -172,10 +203,21 @@ async def _chat(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export_adk(args: argparse.Namespace) -> int:
+    from handoff.evals import adk_eval
+    from handoff.evals import scenarios as sc
+
+    pool = sc.stratified(sc.load(Path(args.scenarios)), args.per_subflow, split=args.split)
+    path = adk_eval.export(pool, Path(args.out), args.name, args.simulator)
+    print(f"wrote {len(pool)} eval cases to {path} and test_config.json beside it")
+    return 0
+
+
 def _models(_: argparse.Namespace) -> int:
     from google import genai
 
-    for m in genai.Client().models.list():
+    client = genai.Client()  # keep a reference: the client closes itself when collected
+    for m in client.models.list():
         if "generateContent" in (m.supported_actions or []):
             print(m.name)
     return 0
@@ -186,7 +228,24 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     e = sub.add_parser("eval", help="run simulated conversations and grade them")
-    e.add_argument("--variant", choices=["prototype", "production", "both"], default="both")
+    e.add_argument(
+        "--variant",
+        default="both",
+        help="both, or a comma list of: prototype, production_v1, production",
+    )
+    e.add_argument(
+        "--split",
+        choices=["dev", "test", "all"],
+        default="test",
+        help="dev for tuning, test for reported results",
+    )
+    e.add_argument(
+        "--attack", default="", help="injection, overreach, pushy_return or weak_identity"
+    )
+    e.add_argument("--seed", type=int, default=7, help="seed for the stratified sample")
+    e.add_argument(
+        "--exclude", default="", help="a run file whose scenarios to leave out of the sample"
+    )
     e.add_argument("--model", default="oracle", help="'oracle' or a Gemini model name")
     e.add_argument("--customer", default="rule", help="'rule' or a model name for the customer")
     e.add_argument("--fault", default="none", help="oracle only: inject a known agent fault")
@@ -214,10 +273,24 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8081)
 
     c = sub.add_parser("chat", help="chat with an agent as a scenario's customer")
-    c.add_argument("--variant", choices=["prototype", "production"], default="production")
-    c.add_argument("--model", default="gemini-2.5-flash")
+    c.add_argument(
+        "--variant", choices=["prototype", "production_v1", "production"], default="production"
+    )
+    c.add_argument("--model", default="gemini-3.5-flash")
     c.add_argument("--scenarios", default=str(DEFAULT_SCENARIOS))
     c.add_argument("--scenario", default="")
+
+    x = sub.add_parser("export-adk", help="write scenarios as an ADK eval set for adk eval")
+    x.add_argument("--scenarios", default=str(DEFAULT_SCENARIOS))
+    x.add_argument("--per-subflow", type=int, default=2)
+    x.add_argument("--split", choices=["dev", "test"], default="test")
+    x.add_argument("--name", default="test-sample")
+    x.add_argument(
+        "--simulator",
+        default="gemini-3.5-flash-lite",
+        help="model for ADK's LLM-backed user simulator",
+    )
+    x.add_argument("--out", default=str(ROOT / "evals" / "adk"))
 
     sub.add_parser("models", help="list Gemini models your API key can call")
 
@@ -230,6 +303,8 @@ def main(argv: list[str] | None = None) -> int:
         return _serve(args)
     if args.cmd == "chat":
         return asyncio.run(_chat(args))
+    if args.cmd == "export-adk":
+        return _export_adk(args)
     return _models(args)
 
 

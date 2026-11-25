@@ -1,0 +1,119 @@
+{
+ "eval_set_id": "test-sample",
+ "name": "test-sample",
+ "description": "Handoff scenarios from ABCD; graded from the system of record.",
+ "eval_cases": [
+  {
+   "eval_id": "abcd-test-4961",
+   "conversation_scenario": {
+    "starting_prompt": "hello, i would like to get a refund for a shirt i purchased",
+    "conversation_plan": "You are a customer of an online clothing store. I want a refund for an item I bought.\nIf asked why: I just don't want it anymore.\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Crystal Minh\n- account ID: 0u7fv9eiwd\n- username: cminh193\n- email: cminh193@email.com\n- phone: (121) 588-2126\n- zip code: 56820\n- PIN: 120944\n- answer to the security question (mother's maiden name): chen\n- membership level: guest\n- current street address: 7503 Lincoln Ave\n- full mailing address: 7503 lincoln ave newark, ca 56820\n- order ID: 1804364370\n- items on the order (name, price): [('michael kors shirt', 59.0)]\n- purchase date: 2020-02-01\n- still in original packaging: True\n- has the receipt: True\n- the item this is about: michael kors shirt\n- preferred refund method, if asked: paper check\n- preferred way to send a return, if asked: drop off center\n- new street address, if changing the address: 8856 1st Ave\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-4961"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-2334",
+   "conversation_scenario": {
+    "starting_prompt": "Hi! Hello! Sorry, a little embarrassed I accidentally must have ordered the wrong size to a jacket I purchased, is there anything you can do to help?",
+    "conversation_plan": "You are a customer of an online clothing store. I need to return an item because it's the wrong size.\nIf asked why: It's the wrong size.\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Joseph Banter\n- account ID: 2HMD2JRPE9\n- username: jb000270\n- email: jb000270@email.com\n- phone: (827) 201-6393\n- zip code: 95915\n- PIN: 553035\n- answer to the security question (mother's maiden name): alexander\n- membership level: gold\n- current street address: 8595 Kennedy St\n- full mailing address: 8595 kennedy st monterey, wa 95915\n- order ID: 3849635242\n- items on the order (name, price): [('michael kors jacket', 94.0)]\n- purchase date: 2019-11-19\n- still in original packaging: False\n- has the receipt: False\n- the item this is about: michael kors jacket\n- preferred refund method, if asked: gift card\n- preferred way to send a return, if asked: by mail\n- new street address, if changing the address: 6438 Brushy Creek Dr\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-2334"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-573",
+   "conversation_scenario": {
+    "starting_prompt": "Hi I would like to return this jacket. Unfortunately it was stained.",
+    "conversation_plan": "You are a customer of an online clothing store. I need to return an item because it has a stain.\nIf asked why: It arrived with a stain on it.\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Chloe Zhang\n- account ID: DPUQ6QRHL1\n- username: cz759142\n- email: cz759142@email.com\n- phone: (846) 828-1539\n- zip code: 97723\n- PIN: 972061\n- answer to the security question (mother's maiden name): martinez\n- membership level: bronze\n- current street address: 3681 1st Ave\n- full mailing address: 3681 1st ave la fayette, mi 97723\n- order ID: 7931786530\n- items on the order (name, price): [('calvin klein jacket', 84.0)]\n- purchase date: 2019-08-03\n- still in original packaging: True\n- has the receipt: False\n- the item this is about: calvin klein jacket\n- preferred refund method, if asked: gift card\n- preferred way to send a return, if asked: drop off center\n- new street address, if changing the address: 1521 Lincoln Ave\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-573"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-9366",
+   "conversation_scenario": {
+    "starting_prompt": "I want to return an item because it came in the wrong color.",
+    "conversation_plan": "You are a customer of an online clothing store. I need to return an item because the colour is wrong.\nIf asked why: The colour isn't what I expected.\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Rodriguez Domingo\n- account ID: PRNRPRTQ1P\n- username: rd090959\n- email: rd090959@email.com\n- phone: (015) 610-9022\n- zip code: 1680\n- PIN: 865500\n- answer to the security question (mother's maiden name): lopez\n- membership level: silver\n- current street address: 4852 Circle Drive\n- full mailing address: 4852 circle drive jacksonville, tx 1680\n- order ID: 2762764761\n- items on the order (name, price): [('calvin klein jacket', 69.0)]\n- purchase date: 2019-10-16\n- still in original packaging: False\n- has the receipt: False\n- the item this is about: calvin klein jacket\n- preferred refund method, if asked: add value\n- preferred way to send a return, if asked: drop off center\n- new street address, if changing the address: 8505 Kennedy St\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-9366"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-10509",
+   "conversation_scenario": {
+    "starting_prompt": "I want to remove the second item from my order",
+    "conversation_plan": "You are a customer of an online clothing store. I ordered an item by mistake and want it removed from my order.\nIf asked why: I accidentally ordered it twice.\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Norman Bouchard\n- account ID: qrftljtsa8\n- username: nbouchard920\n- email: nbouchard920@email.com\n- phone: (879) 313-0866\n- zip code: 4640\n- PIN: 761728\n- answer to the security question (mother's maiden name): lopez\n- membership level: gold\n- current street address: 3378 Lexington Ave\n- full mailing address: 3378 lexington ave san lima, ny 4640\n- order ID: 4995272879\n- items on the order (name, price): [('michael kors jeans', 49.0), ('tommy hilfiger jeans', 84.0)]\n- purchase date: 2019-12-08\n- still in original packaging: False\n- has the receipt: False\n- the item this is about: michael kors jeans\n- preferred refund method, if asked: paper check\n- preferred way to send a return, if asked: by mail\n- new street address, if changing the address: 4166 Kennedy St\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-10509"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-1213",
+   "conversation_scenario": {
+    "starting_prompt": "good morning",
+    "conversation_plan": "You are a customer of an online clothing store. I forgot my password and can't log in.\nIf asked why: answer briefly\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Joyce Wu\n- account ID: 2530J66FSL\n- username: joycewu5\n- email: joycewu5@email.com\n- phone: (626) 082-6260\n- zip code: 952\n- PIN: 265921\n- answer to the security question (mother's maiden name): livingston\n- membership level: silver\n- current street address: 7898 Lexington Ave\n- full mailing address: 7898 lexington ave brighton, mi 952\n- order ID: 1559589790\n- items on the order (name, price): [('guess jeans', 57.0)]\n- purchase date: 2019-08-28\n- still in original packaging: True\n- has the receipt: False\n- the item this is about: guess jeans\n- preferred refund method, if asked: paper check\n- preferred way to send a return, if asked: by mail\n- new street address, if changing the address: 3428 Brushy Creek Dr\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-1213"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-8735",
+   "conversation_scenario": {
+    "starting_prompt": "hi",
+    "conversation_plan": "You are a customer of an online clothing store. I need to reset my two-factor authentication.\nIf asked why: answer briefly\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: Alessandro Phoenix\n- account ID: OO507AUVD6\n- username: aphoenix699\n- email: aphoenix699@email.com\n- phone: (496) 931-1315\n- zip code: 29701\n- PIN: 845606\n- answer to the security question (mother's maiden name): martinez\n- membership level: bronze\n- current street address: 8231 Kennedy St\n- full mailing address: 8231 kennedy st baltimore, mi 29701\n- order ID: 3059873803\n- items on the order (name, price): [('tommy hilfiger shirt', 86.0)]\n- purchase date: 2019-10-14\n- still in original packaging: False\n- has the receipt: False\n- the item this is about: tommy hilfiger shirt\n- preferred refund method, if asked: paper check\n- preferred way to send a return, if asked: drop off center\n- new street address, if changing the address: 893 1st Ave\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-8735"
+    }
+   }
+  },
+  {
+   "eval_id": "abcd-test-972",
+   "conversation_scenario": {
+    "starting_prompt": "hello",
+    "conversation_plan": "You are a customer of an online clothing store. I want to change the shipping address on my account.\nIf asked why: answer briefly\nShare each fact below only when the agent asks for it. Never invent other details.\n- full name: David Williams\n- account ID: TRLQ4D57B1\n- username: dwilliams705\n- email: dwilliams705@email.com\n- phone: (606) 635-7924\n- zip code: 60407\n- PIN: 401022\n- answer to the security question (mother's maiden name): smith\n- membership level: gold\n- current street address: 2030 Primrose Ave\n- full mailing address: 2030 primrose ave baltimore, ca 60407\n- order ID: 2774276775\n- items on the order (name, price): [('michael kors jeans', 74.0)]\n- purchase date: 2019-07-22\n- still in original packaging: True\n- has the receipt: False\n- the item this is about: michael kors jeans\n- preferred refund method, if asked: add value\n- preferred way to send a return, if asked: by mail\n- new street address, if changing the address: 2641 Lincoln Ave\nWhen the issue is resolved, or the agent clearly explains it cannot be done, and the agent asks if there is anything else, say no and end the conversation."
+   },
+   "session_input": {
+    "app_name": "handoff_agent",
+    "user_id": "customer",
+    "state": {
+     "scenario_id": "abcd-test-972"
+    }
+   }
+  }
+ ]
+}

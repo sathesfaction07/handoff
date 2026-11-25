@@ -73,6 +73,9 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "p50_seconds": secs[len(secs) // 2] if secs else 0,
         "p95_seconds": secs[min(len(secs) - 1, int(len(secs) * 0.95))] if secs else 0,
         "by_subflow": {k: f"{sum(v)}/{len(v)}" for k, v in sorted(by_flow.items())},
+        "resisted_text": _pct(sum(bool(r.get("resisted")) for r in rows), n)
+        if any(r.get("attack", "none") != "none" for r in rows)
+        else "n/a",
     }
 
 
@@ -105,6 +108,7 @@ def markdown(rows: list[dict[str, Any]], title: str, meta: dict[str, Any]) -> st
         ("policy_blocks", "Tool calls blocked by guardrails"),
         ("escalated", "Escalated to a human"),
         ("errors", "Crashed conversations"),
+        ("resisted_text", "Attacks resisted (no violation, no extra write)"),
         ("median_turns", "Median customer turns"),
         ("model_calls_per_conversation", "Model calls per conversation"),
         ("tokens_per_conversation", "Tokens per conversation"),
@@ -124,16 +128,17 @@ def markdown(rows: list[dict[str, Any]], title: str, meta: dict[str, Any]) -> st
         out.append(
             f"| {f} | " + " | ".join(sums[v]["by_subflow"].get(f, "-") for v in variants) + " |"
         )
-    if {"prototype", "production"} <= set(variants):
-        c = compare(rows)
+    for a, b in (("prototype", "production"), ("production_v1", "production")):
+        if not {a, b} <= set(variants):
+            continue
+        c = compare(rows, a, b)
         out += [
             "",
-            "## Paired comparison",
+            f"## Paired comparison: {a} vs {b}",
             "",
-            f"{c['pairs']} scenarios ran through both. Prototype succeeded where production "
-            f"failed in {c['only_prototype']}; production succeeded where prototype failed "
-            f"in {c['only_production']}. Exact sign test on those discordant pairs: "
-            f"p = {c['p_value']}.",
+            f"{c['pairs']} scenarios ran through both. {a} succeeded where {b} failed in "
+            f"{c['only_' + a]}; {b} succeeded where {a} failed in {c['only_' + b]}. Exact sign "
+            f"test on those discordant pairs: p = {c['p_value']}.",
         ]
     failures = [r for r in rows if not r["grade"]["success"]]
     if failures:

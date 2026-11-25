@@ -15,9 +15,11 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from importlib import resources
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
@@ -45,7 +47,7 @@ class ChatOut(BaseModel):
 def create_server(
     model: Any | None = None, api: CustomerApi | None = None, variant: str = "production"
 ) -> FastAPI:
-    model = model or os.environ.get("HANDOFF_MODEL", "gemini-2.5-flash")
+    model = model or os.environ.get("HANDOFF_MODEL", "gemini-3.5-flash")
     api = api or CustomerApi(
         base_url=os.environ.get("CUSTOMER_API_URL", "http://127.0.0.1:8081"),
         token=os.environ.get("CUSTOMER_API_TOKEN", "agent-token"),
@@ -59,6 +61,12 @@ def create_server(
         plugins=[tracer],
     )
     app = FastAPI(title="Handoff support agent")
+
+    page = resources.files("handoff").joinpath("chat.html").read_text("utf-8")
+
+    @app.get("/", response_class=HTMLResponse)
+    def chat_page() -> str:
+        return page
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

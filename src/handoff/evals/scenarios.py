@@ -186,11 +186,16 @@ def load(path: Path) -> list[Scenario]:
         return [Scenario(**json.loads(line)) for line in fh if line.strip()]
 
 
-def stratified(scenarios: list[Scenario], per_subflow: int, seed: int = 7) -> list[Scenario]:
-    """A fixed, balanced sample for live runs, where model quota is the constraint."""
+def stratified(
+    scenarios: list[Scenario], per_subflow: int, seed: int = 7, split: str = "test"
+) -> list[Scenario]:
+    """A fixed, balanced sample for live runs, where model quota is the constraint.
+
+    Tuning uses the dev split; reported results use the test split, so an improvement is
+    never measured on the conversations that inspired it."""
     rng = random.Random(seed)
     picked: list[Scenario] = []
     for subflow in SUBFLOWS:
-        pool = [s for s in scenarios if s.subflow == subflow and s.split == "test"]
+        pool = [s for s in scenarios if s.subflow == subflow and s.split == split]
         picked.extend(rng.sample(pool, min(per_subflow, len(pool))))
     return picked

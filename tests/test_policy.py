@@ -105,3 +105,16 @@ def test_address_change_needs_three_verified_details():
         policy.check("update_address", {}, _state(verified_fields=["zip_code", "phone", "email"]))
         is None
     )
+
+
+def test_customer_choices_must_come_from_the_customer():
+    assert policy.customer_chose("drop off center", "I'll take it to a drop-off point")
+    assert policy.customer_chose("add value", "please put it as store credit")
+    assert not policy.customer_chose("credit card", "a gift card please")
+    state = _state(validated_order="123")
+    args = {"order_id": "123", "item": "shirt", "amount": 40, "method": "gift card"}
+    assert policy.check("offer_refund", args, state) is None  # release 1: no grounding
+    assert (
+        "has not chosen" in policy.check("offer_refund", args, state, "refund it please")["error"]
+    )
+    assert policy.check("offer_refund", args, state, "A gift card, thanks") is None

@@ -185,10 +185,31 @@ def test_live_runs_refuse_to_start_without_a_key(monkeypatch, tmp_path):
             [
                 "eval",
                 "--model",
-                "gemini-2.5-flash",
+                "gemini-3.5-flash",
                 "--limit",
                 "1",
                 "--out",
                 str(tmp_path / "x.jsonl"),
             ]
         )
+
+
+def test_quota_exhaustion_stops_the_run_without_recording_a_failure(monkeypatch, tmp_path):
+    import handoff.evals.runner as runner_module
+
+    async def out_of_quota(*args, **kwargs):
+        return {"error": "ClientError: 429 RESOURCE_EXHAUSTED. Quota exceeded", "grade": {}}
+
+    monkeypatch.setattr(runner_module, "run_conversation", out_of_quota)
+    out = tmp_path / "q.jsonl"
+    assert main(["eval", "--limit", "2", "--out", str(out)]) == 3
+    assert out.read_text() == ""
+
+
+def test_quota_pattern_matches_rate_limits_not_order_numbers():
+    from handoff.cli import QUOTA
+
+    assert QUOTA.search("ClientError: 429 Too Many Requests")
+    assert QUOTA.search("RESOURCE_EXHAUSTED")
+    assert QUOTA.search("ServerError: 503 UNAVAILABLE. This model is experiencing high demand")
+    assert not QUOTA.search("order 3429017 not found")

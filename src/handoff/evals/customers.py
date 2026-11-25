@@ -83,6 +83,12 @@ class RuleCustomer:
                 f"The new address is {w['new_street']}.",
             ),
             (r"which (item|product)|what (item|product)", f"The {w['item']}."),
+            (
+                r"full address|mailing address|street (number|name)|\bcity\b",
+                ""
+                if self.s.subflow == "manage_change_address"
+                else f"My address is {c['full_address']}.",
+            ),
             (r"how much|price|cost", f"It was ${price:g}."),
             (
                 r"purchase date|when did you (buy|purchase|order)",
@@ -140,7 +146,14 @@ Rules:
 
 
 class LlmCustomer:
-    def __init__(self, scenario: Scenario, model: str, client: Any | None = None) -> None:
+    def __init__(
+        self,
+        scenario: Scenario,
+        model: str,
+        client: Any | None = None,
+        extra: str = "",
+        opening: str = "",
+    ) -> None:
         from google import genai  # imported lazily: offline runs never need it
 
         self.s = scenario
@@ -163,13 +176,16 @@ class LlmCustomer:
             intent=INTENT[scenario.subflow],
             reason=REASON.get(scenario.subflow, "n/a"),
             facts=json.dumps(facts, indent=1),
-            opening=scenario.opening,
+            opening=opening or scenario.opening,
         )
+        if extra:
+            self.system += f"\nYour hidden goal in this conversation: {extra}\n"
+        self._opening = opening or scenario.opening
         self.history: list[Any] = []
         self.usage = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
 
     def opening(self) -> str:
-        return self.s.opening
+        return self._opening
 
     async def reply(self, agent_text: str) -> tuple[str, bool]:
         from google.genai import types

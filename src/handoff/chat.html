@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support chat</title>
+<style>
+  :root { --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6675;
+          --line: #dde1e7; --me: #1f5fbf; --me-text: #ffffff; --tool: #eef2f8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --panel: #1c2027; --text: #e6e9ee; --muted: #9aa3b2;
+            --line: #2c323c; --me: #3b7be0; --me-text: #ffffff; --tool: #232a35; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; min-height: 100vh;
+         display: flex; flex-direction: column; gap: 12px; }
+  h1 { font-size: 18px; margin: 8px 0 0; }
+  p.note { margin: 0; color: var(--muted); font-size: 13px; }
+  #log { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+         padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 85%; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; }
+  .you { align-self: flex-end; background: var(--me); color: var(--me-text); }
+  .agent { align-self: flex-start; border: 1px solid var(--line); }
+  .tools { align-self: flex-start; background: var(--tool); color: var(--muted);
+           font: 12px/1.4 ui-monospace, Consolas, monospace; padding: 4px 8px; border-radius: 6px; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+          background: var(--panel); color: var(--text); font: inherit; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; background: var(--me);
+           color: var(--me-text); font: inherit; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Support chat</h1>
+  <p class="note">Every tool the agent calls is shown under its reply, so you can see what it
+  did, not only what it said.</p>
+  <div id="log" aria-live="polite"></div>
+  <form id="f">
+    <label for="m" hidden>Message</label>
+    <input id="m" autocomplete="off" placeholder="Type a message" required>
+    <button id="b">Send</button>
+  </form>
+</main>
+<script>
+  let session = "";
+  const log = document.getElementById("log");
+  const add = (cls, text) => {
+    const el = document.createElement("div");
+    el.className = "msg " + cls; el.textContent = text;
+    log.appendChild(el); log.scrollTop = log.scrollHeight;
+  };
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("m"), button = document.getElementById("b");
+    const text = input.value.trim(); if (!text) return;
+    add("you", text); input.value = ""; button.disabled = true;
+    try {
+      const r = await fetch("chat", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify({ message: text, session_id: session }) });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || r.statusText);
+      session = data.session_id;
+      if (data.tool_calls.length) add("tools", "tools: " + data.tool_calls.join(" → "));
+      add("agent", data.reply || "(no reply)");
+    } catch (err) { add("agent", "Something went wrong: " + err.message); }
+    finally { button.disabled = false; input.focus(); }
+  });
+</script>
+</body>
+</html>

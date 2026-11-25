@@ -114,7 +114,7 @@ because every scenario is public data. Quotas are small, so runs are paced and r
 ```bash
 export GOOGLE_API_KEY=...                   # set it in your shell, never in a file in this repo
 handoff models                              # which models this key can call
-handoff eval --model gemini-2.5-flash --customer gemma-3-27b-it \
+handoff eval --model gemini-3.5-flash --customer gemini-3.5-flash-lite \
   --per-subflow 5 --rpm 8 --out runs/live.jsonl --resume
 handoff report runs/live.jsonl --title "Gemini, prototype vs production" --md reports/live.md
 ```

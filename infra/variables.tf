@@ -10,7 +10,7 @@ variable "region" {
 
 variable "model" {
   type        = string
-  default     = "gemini-2.5-flash"
+  default     = "gemini-3.5-flash"
   description = "Gemini model name on Vertex AI."
 }
 
