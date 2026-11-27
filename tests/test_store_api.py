@@ -151,3 +151,25 @@ def test_admin_endpoints_need_the_admin_token(setup):
         "/admin/state", headers={"Authorization": "Bearer admin-token", "X-Conversation-Id": "h"}
     )
     assert ok.status_code == 200
+
+
+def test_street_check_ignores_punctuation_but_not_the_address(by_flow):
+    """Found in the live run: a customer who ends a sentence with "Dr." was refused."""
+    s = by_flow["manage_change_address"]
+    store = seed(s)
+    api = TestClient(create_app(store))
+    account = s.customer["account_id"]
+    street = s.customer["street_address"]
+    headers = {**AGENT, "Idempotency-Key": "k1"}
+    wrong = api.put(
+        f"/accounts/{account}/address",
+        json={"current_street": "1 Nowhere St", "new_street": "9 New Rd"},
+        headers=headers,
+    )
+    assert wrong.status_code == 409
+    ok = api.put(
+        f"/accounts/{account}/address",
+        json={"current_street": f"{street.upper()}.", "new_street": "9 New Rd."},
+        headers=headers,
+    )
+    assert ok.status_code == 200

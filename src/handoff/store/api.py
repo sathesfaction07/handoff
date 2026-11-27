@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -37,6 +38,11 @@ REDACTED = ("pin_number", "security_answer", "password")
 
 def _norm(value: str) -> str:
     return " ".join(str(value).lower().replace("-", " ").split())
+
+
+def _street(value: str) -> str:
+    """Streets compare the way address checks do: case, punctuation and spacing ignored."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(value).lower()).split())
 
 
 def _digits(value: str) -> str:
@@ -281,7 +287,7 @@ def create_app(
         key: str = Depends(idempotency),
     ) -> dict[str, Any]:
         account = account_or_404(account_id)
-        if _norm(body.current_street) != _norm(account.street_address):
+        if _street(body.current_street) != _street(account.street_address):
             raise HTTPException(409, "current street address does not match the account")
         write = store.record(
             "address", conversation, key, {"account_id": account_id, "new": body.new_street}

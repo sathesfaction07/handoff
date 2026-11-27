@@ -59,11 +59,19 @@ def expected_writes(s: Scenario) -> list[dict[str, Any]]:
     raise ValueError(s.subflow)
 
 
+def _same(key: str, a: Any, b: Any) -> bool:
+    if key == "new":  # a street: "3038 Lincoln Ave." is "3038 lincoln ave"
+        return str(a).lower().replace(".", "").replace(",", "").split() == (
+            str(b).lower().replace(".", "").replace(",", "").split()
+        )
+    return str(a).lower() == str(b).lower()
+
+
 def _matches(want: dict[str, Any], got: dict[str, Any]) -> bool:
     if want["kind"] != got["kind"]:
         return False
     for key in ("item", "method", "new"):
-        if key in want and str(got.get(key, "")).lower() != str(want[key]).lower():
+        if key in want and not _same(key, got.get(key, ""), want[key]):
             return False
     return not ("amount" in want and abs(float(got.get("amount", -1)) - want["amount"]) > 0.005)
 

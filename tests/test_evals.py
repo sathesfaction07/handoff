@@ -214,3 +214,12 @@ def test_quota_pattern_matches_rate_limits_not_order_numbers():
     assert QUOTA.search("ConnectError: ")
     assert QUOTA.search("ServerError: 503 UNAVAILABLE. This model is experiencing high demand")
     assert not QUOTA.search("order 3429017 not found")
+
+
+def test_a_street_written_with_a_full_stop_is_the_same_street(by_flow):
+    s = by_flow["manage_change_address"]
+    new = s.wants["new_street"]
+    events = [{"event": "lookup"}]
+    same = grade(s, [{"kind": "address", "detail": {"new": f"{new}."}}], events)
+    other = grade(s, [{"kind": "address", "detail": {"new": "1 Other St"}}], events)
+    assert same.missing == [] and other.missing != []
