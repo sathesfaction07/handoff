@@ -17,13 +17,15 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,agent-engine]"
       - name: Lint
         run: |
           ruff check src tests scripts adk_apps
           ruff format --check src tests scripts adk_apps
       - name: Test (offline; no model key exists in CI, so nothing can be billed)
         run: pytest -q --cov=handoff --cov-report=term-missing --cov-fail-under=85
+      - name: The Agent Engine package completes every flow locally (no cloud calls)
+        run: python scripts/deploy_agent_engine.py
 
   windows:
     runs-on: windows-latest

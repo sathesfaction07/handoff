@@ -21,6 +21,7 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.4",
 ]
+agent-engine = ["google-cloud-aiplatform[agent_engines,adk]>=1.110"]
 
 [project.scripts]
 handoff = "handoff.cli:main"
