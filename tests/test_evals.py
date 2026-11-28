@@ -212,6 +212,7 @@ def test_quota_pattern_matches_rate_limits_not_order_numbers():
     assert QUOTA.search("ClientError: 429 Too Many Requests")
     assert QUOTA.search("RESOURCE_EXHAUSTED")
     assert QUOTA.search("ConnectError: ")
+    assert QUOTA.search("ReadError: ")  # the connection dropped mid-response
     assert QUOTA.search("ServerError: 503 UNAVAILABLE. This model is experiencing high demand")
     assert not QUOTA.search("order 3429017 not found")
 

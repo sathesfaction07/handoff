@@ -18,7 +18,7 @@ DEFAULT_SCENARIOS = ROOT / "data" / "scenarios.jsonl"
 # network that cannot reach the model at all.
 QUOTA = re.compile(
     r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|quota"
-    r"|ConnectError|ConnectTimeout|ReadTimeout|RemoteProtocolError",
+    r"|ConnectError|ConnectTimeout|ReadTimeout|ReadError|WriteError|RemoteProtocolError",
     re.IGNORECASE,
 )
 
