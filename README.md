@@ -84,11 +84,45 @@ What this shows:
   the prototype carried on without verification twice; production blocked the step and failed
   safely.
 
-**What is not measured yet: a real model.** Every number above uses the oracle, which proves
-the harness, not the agent. The next step is Gemini as the agent, with Gemini or Gemma playing
-the customer, on a fixed stratified sample. Those results will go in `reports/` with their
-confidence intervals. Until then this README makes no claim about how often Gemini gets
-these flows right.
+### With Gemini as the agent
+
+The oracle proves the harness, not the agent. These runs use `gemini-3.5-flash-lite` as the
+agent in every design, on the Gemini API free tier, with the rule-based customer. Every
+conversation is graded from the system of record ([full report](reports/live.md)).
+
+**First live run, then a fix.** A first run on 35 test conversations had production at 13/17
+and the prototype at 8/18. Every production failure was the same: the agent chose the refund
+method or the return method itself ("original payment", "by mail") instead of asking the
+customer. Release 2 makes that a guardrail: a method the customer has not named is blocked,
+and the model is told to ask. Release 1 stays runnable, so each release is measured against
+the last.
+
+**Release 2 on a fresh sample.** 32 new test scenarios (4 per flow, none from the first run),
+each run through all three designs:
+
+| | Production, release 2 | Production, release 1 | Prototype |
+|:--|--:|--:|--:|
+| Task success | **29/32 = 91%** (76% to 97%) | 26/32 = 81% (65% to 91%) | 15/32 = 47% (31% to 64%) |
+| Conversations with a policy violation | **0** (0% to 11%) | 0 | 2 |
+| Model calls per conversation | 10.1 | 9.8 | 12.1 |
+| Tokens per conversation | 18,021 | 17,153 | 60,551 |
+
+- **Production vs prototype:** on the same scenarios, production succeeds where the prototype
+  fails 15 times, and the reverse once (sign test p = 0.0005). The prototype also uses three
+  times the tokens, because it carries the whole guideline in every call.
+- **Release 2 vs release 1:** 4 to 1 in release 2's favour, which is not significant yet
+  (p = 0.375). Its fix shows where expected: release 1 again picked "by mail" for a return
+  the customer wanted to drop off.
+- **Production's 3 failures:** twice, in a cancellation, the agent picked an item the
+  customer never named; once the customer said "return" in a refund conversation and the
+  agent applied the return window. The first is the next guardrail (an item the customer has
+  not named is blocked, as methods already are).
+
+**What the live runs found in the harness.** A customer was refused an address change for
+writing "Dr." with a full stop. The mock API and the grader now compare streets ignoring
+case and punctuation, and those conversations were re-run. Network drops to the model had been
+counted as agent failures; they now stop the run, which resumes later, and the affected
+conversation is run again.
 
 ## Running it
 
@@ -96,7 +130,7 @@ Everything below runs offline, with no API key and no cloud account.
 
 ```bash
 pip install -e ".[dev]"
-pytest                                      # 50+ tests, including the harness validation
+pytest                                      # 70+ tests, including the harness validation
 handoff eval --per-subflow 3 --out runs/demo.jsonl
 handoff report runs/demo.jsonl
 python scripts/validate_harness.py          # regenerates reports/harness-validation.md
@@ -114,9 +148,11 @@ because every scenario is public data. Quotas are small, so runs are paced and r
 ```bash
 export GOOGLE_API_KEY=...                   # set it in your shell, never in a file in this repo
 handoff models                              # which models this key can call
-handoff eval --model gemini-3.5-flash --customer gemini-3.5-flash-lite \
-  --per-subflow 5 --rpm 8 --out runs/live.jsonl --resume
-handoff report runs/live.jsonl --title "Gemini, prototype vs production" --md reports/live.md
+# the run reported above: a fresh sample, excluding the first live run's scenarios
+handoff eval --variant prototype,production_v1,production --model gemini-3.5-flash-lite \
+  --per-subflow 4 --seed 11 --exclude runs/baseline-test-release1.jsonl --rpm 10 \
+  --out runs/final-test-flash-lite.jsonl --resume
+handoff report runs/final-test-flash-lite.jsonl --md reports/live.md
 ```
 
 `--resume` skips conversations already in the file, so a run that hits the daily quota picks
@@ -136,6 +172,12 @@ as it happens. CI never has a key: every test runs on the oracle, so CI cannot s
 Conversations are held in instance memory, so the service uses session affinity. Running
 several instances properly means swapping in a database-backed ADK session service, which is a
 constructor argument in `server.py`.
+
+**Or on Vertex AI Agent Engine** (`src/handoff/agent_engine.py`): Google's managed ADK runtime,
+with managed sessions that survive scaling. `scripts/deploy_agent_engine.py` builds the exact
+app that would be deployed and first runs one conversation per support flow through it
+locally, with the oracle model, graded from the store; it deploys only if all eight succeed.
+CI runs that check. The token again comes from Secret Manager, and instances are capped.
 
 ## Decisions
 

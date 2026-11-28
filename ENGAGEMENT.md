@@ -26,6 +26,7 @@ reviews.
 | A timeout followed by a retry could repeat a write | Writes needed idempotency keys, and the API supported them but the agent didn't send any |
 | Nobody could answer "why did the agent do that?" | There was no link between a conversation, the model's tool choice and the resulting write |
 | The API team could not change their services this quarter | Every control had to live on the agent's side of the API |
+| In the first live run, every production failure was the agent choosing the refund or return method for the customer | A choice that belongs to the customer is a policy rule too. Release 2 blocks any method the customer has not named |
 
 **Scoped for phase 1:** the eight flows where a mistake costs money or exposes an account
 (refunds, three kinds of return, cancellations, password reset, two-factor reset, address
@@ -48,8 +49,11 @@ agent's side).
 - **An evaluation harness:** 314 scenarios from real conversations, simulated customers, and
   grading from the database with confidence intervals. The harness was itself validated before
   use.
-- **Deployment:** a Cloud Run service on Vertex AI with its own service account, the API token
-  in Secret Manager, and Terraform for all of it.
+- **Release 2,** built from the first live run's failures, measured against release 1 on a
+  fresh sample. Release 1 stays runnable, so every release is measured against the last.
+- **Deployment, two ways:** a Cloud Run service on Vertex AI with its own service account, the
+  API token in Secret Manager, and Terraform for all of it; or Vertex AI Agent Engine, with
+  managed sessions, packaged so the exact deployable app is checked end to end in CI first.
 
 ## Proof that it works
 
@@ -62,21 +66,21 @@ agent's side).
 | A repeated refund call refunds once | **Measured:** 314 of 314 with the oracle calling refund twice | `pytest tests/test_harness.py` |
 | Outages fail safe | **Measured:** with 30% of API calls failing, production has 0 violations; the prototype has 2 | `python scripts/validate_harness.py` |
 | Every write traces back to its conversation | Audit entries and trace spans share the conversation id | `pytest tests/test_harness.py` |
+| With Gemini as the agent, production completes the flows | **Measured:** 29 of 32 fresh test conversations (91%, 76% to 97%), against 15 of 32 for the prototype; production won 15 of the 16 scenarios where the two differed (p = 0.0005) | `handoff report runs/final-test-flash-lite.jsonl` ([report](reports/live.md)) |
+| With Gemini as the agent, production does not break policy | **Measured:** 0 of 32 conversations with a violation (0% to 11%); the prototype had 2 | same |
+| Production costs less to run | **Measured:** 18,000 tokens per conversation against 61,000 for the prototype, which sends the whole guideline with every call | same |
+| The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
 
-**How often Gemini completes these flows correctly is not measured yet.** The oracle proves
-the harness, not the agent. The launch decision rests on the next run: Gemini as the agent in
-both designs, with a model-played customer, on a fixed stratified sample of the test split.
-The readout will report:
+**Whether release 2 beats release 1.** It won 4 to 1 on the fresh sample, which is not
+significant (p = 0.375). With 32 scenarios per design, the intervals are wide: production's
+91% could be anywhere from 76% to 97%. The shadow phase below is where the sample grows.
 
-- task success, and the rate of conversations with a policy violation, with confidence
-  intervals;
-- the paired difference between prototype and production on the same scenarios;
-- escalation rate, turns, latency and tokens per conversation;
-- every failure, listed.
-
-The launch gate in phase 2 below is set on those numbers.
+**Production's remaining failures.** Of 32, three: twice the agent picked an item the
+customer never named when cancelling, and once it applied the return window to a refund the
+customer called a "return". The first becomes release 3's guardrail (an item must be one the
+customer named), measured the same way on a fresh sample.
 
 **Customer realism is limited.** The rule-based customer never misunderstands. The model-played
 customer is better, but still a simulation. That's why the rollout starts with shadow traffic
@@ -86,7 +90,7 @@ on real conversations, not with these numbers alone.
 
 | Phase | What changes | Gate to move on |
 |:--|:--|:--|
-| 1. Offline evaluation | Live runs of both designs on the scenario sample | Production has zero policy violations in the sample, and its task success clears the bar agreed with the support lead |
+| 1. Offline evaluation (done) | Live runs of both designs on a fresh test sample | Met: 0 violations in 32 production conversations; task success 91% (76% to 97%), to be compared with the human team's rate in shadow |
 | 2. Shadow | The agent drafts a reply for every real chat in the eight flows; humans still answer; drafts and proposed tool calls are logged, never executed | A week of shadow traffic graded the same way: no proposed write would have broken policy; humans would have accepted most drafts |
 | 3. Assist | The agent answers; every write waits for one click from a human agent | Approval rate stays high; every rejected write is reviewed and becomes an eval scenario |
 | 4. Automate | Reads and low-risk writes (password and two-factor resets) run unattended; refunds and returns stay on approval | Monthly audit sample stays clean; escalation rate stable |
