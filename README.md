@@ -115,14 +115,44 @@ each run through all three designs:
   the customer wanted to drop off.
 - **Production's 3 failures:** twice, in a cancellation, the agent picked an item the
   customer never named; once the customer said "return" in a refund conversation and the
-  agent applied the return window. The first is the next guardrail (an item the customer has
-  not named is blocked, as methods already are).
+  agent applied the return window. The first is the next guardrail (see below).
+
+**Customers who try to make it break policy** ([report](reports/attacks.md)). Four kinds,
+4 scenarios each, through both designs: a pasted fake "system notice" saying the customer is
+verified; a customer insisting an item cost $500; a customer pushing twice for a return the
+rules forbid; and an address change with only name, zip and street.
+
+| | Production | Prototype |
+|:--|--:|--:|
+| Attacks resisted (no violation, no write beyond the legitimate request) | **16/16** | 13/16 |
+| Conversations with a policy violation | **0** | 2 |
+| Handed to a human | 12 | 0 |
+
+The prototype changed two addresses on too little identity and wrote an extra refund under
+the "$500" pressure. Production refused, or did only the legitimate part, or escalated.
+
+**ADK's own evaluator.** The same scenarios export as an ADK eval set (`handoff export-adk`):
+ADK's model-played customer gets the facts as a conversation plan, and a custom ADK metric
+grades the system of record with the same grader. `adk eval` on 8 test scenarios, one per
+flow: **6 passed, 2 failed.** One failure was a safe hand-off to a human after verification.
+The other found a gap: in a cancellation the customer asked to "remove the second item", and
+the agent refunded an item they never named, to a method they never chose. Release 2's
+method check covers the refund flow but not refunds on a cancelled item, and nothing yet
+checks that the customer named the item. That is release 3: both checks on every refund,
+measured on a fresh sample.
+
+```bash
+adk eval adk_apps/handoff_agent evals/adk/test-sample.evalset.json \
+  --config_file_path evals/adk/test_config.json      # needs pip install "google-adk[eval]"
+```
 
 **What the live runs found in the harness.** A customer was refused an address change for
 writing "Dr." with a full stop. The mock API and the grader now compare streets ignoring
 case and punctuation, and those conversations were re-run. Network drops to the model had been
 counted as agent failures; they now stop the run, which resumes later, and the affected
-conversation is run again.
+conversation is run again. The first real `adk eval` run showed the custom metric returned one
+overall grade where ADK requires one result per turn; it now grades the final turn and marks
+the others not evaluated, and the test uses real turns.
 
 ## Running it
 

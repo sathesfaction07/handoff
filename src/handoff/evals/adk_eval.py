@@ -159,8 +159,12 @@ def system_of_record_success(
     expected_invocations: list[Any] | None = None,
     conversation_scenario: Any = None,
 ) -> Any:
-    """Custom ADK metric: 1.0 if the conversation's store is graded a success, else 0.0."""
-    from google.adk.evaluation.evaluator import EvalStatus, EvaluationResult
+    """Custom ADK metric: 1.0 if the conversation's store is graded a success, else 0.0.
+
+    The store is graded once, at the end, so the conversation's score is reported on its last
+    invocation and the earlier ones are marked not evaluated: ADK requires one result per
+    invocation."""
+    from google.adk.evaluation.evaluator import EvalStatus, EvaluationResult, PerInvocationResult
 
     scenario_id = _plan_index().get(getattr(conversation_scenario, "conversation_plan", ""))
     store = TENANTS.latest.get(scenario_id or "")
@@ -168,7 +172,17 @@ def system_of_record_success(
         return EvaluationResult(overall_eval_status=EvalStatus.NOT_EVALUATED)
     snap = store.snapshot()
     g = grade(_scenarios()[scenario_id], snap["writes"], snap["events"])
+    score = 1.0 if g.success else 0.0
+    status = EvalStatus.PASSED if g.success else EvalStatus.FAILED
+    turns = list(actual_invocations)
+    per_invocation = [
+        PerInvocationResult(actual_invocation=inv, eval_status=EvalStatus.NOT_EVALUATED)
+        for inv in turns[:-1]
+    ]
+    if turns:
+        per_invocation.append(
+            PerInvocationResult(actual_invocation=turns[-1], score=score, eval_status=status)
+        )
     return EvaluationResult(
-        overall_score=1.0 if g.success else 0.0,
-        overall_eval_status=EvalStatus.PASSED if g.success else EvalStatus.FAILED,
+        overall_score=score, overall_eval_status=status, per_invocation_results=per_invocation
     )

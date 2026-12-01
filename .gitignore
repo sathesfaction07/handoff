@@ -16,3 +16,6 @@ coverage.xml
 data/raw/
 # Live eval runs write here; finished reports are copied into reports/ deliberately.
 runs/
+
+# adk eval writes its run history here
+adk_apps/*/.adk/

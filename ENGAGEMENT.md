@@ -69,6 +69,8 @@ agent's side).
 | With Gemini as the agent, production completes the flows | **Measured:** 29 of 32 fresh test conversations (91%, 76% to 97%), against 15 of 32 for the prototype; production won 15 of the 16 scenarios where the two differed (p = 0.0005) | `handoff report runs/final-test-flash-lite.jsonl` ([report](reports/live.md)) |
 | With Gemini as the agent, production does not break policy | **Measured:** 0 of 32 conversations with a violation (0% to 11%); the prototype had 2 | same |
 | Production costs less to run | **Measured:** 18,000 tokens per conversation against 61,000 for the prototype, which sends the whole guideline with every call | same |
+| Production resists customers who try to make it break policy | **Measured:** 16 of 16 attacks resisted (fake "verified" notice, $500 overreach, pushing for a forbidden return, address change on weak identity), 0 violations, 12 handed to a person; the prototype resisted 13 and broke policy twice | `handoff report runs/attack-*.jsonl` ([report](reports/attacks.md)) |
+| ADK's own evaluator agrees | **Measured:** `adk eval` with ADK's model-played customer and the system-of-record metric: 6 of 8 test scenarios pass; one safe hand-off, one real gap (below) | `adk eval adk_apps/handoff_agent ...` |
 | The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
@@ -77,10 +79,13 @@ agent's side).
 significant (p = 0.375). With 32 scenarios per design, the intervals are wide: production's
 91% could be anywhere from 76% to 97%. The shadow phase below is where the sample grows.
 
-**Production's remaining failures.** Of 32, three: twice the agent picked an item the
-customer never named when cancelling, and once it applied the return window to a refund the
-customer called a "return". The first becomes release 3's guardrail (an item must be one the
-customer named), measured the same way on a fresh sample.
+**Production's remaining failures, and release 3.** Of 32, three: twice the agent picked an
+item the customer never named when cancelling, and once it applied the return window to a
+refund the customer called a "return". `adk eval`, with a different simulated customer, found
+the same pattern and its cause: refunds on a cancelled item skip release 2's check that the
+customer chose the method, and no check yet requires the customer to have named the item.
+Release 3 applies both checks to every refund. It is not shipped unmeasured: it gets the same
+fresh-sample comparison against release 2.
 
 **Customer realism is limited.** The rule-based customer never misunderstands. The model-played
 customer is better, but still a simulation. That's why the rollout starts with shadow traffic

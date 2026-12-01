@@ -70,17 +70,37 @@ async def _converse(s, variant, fault="none"):
     await api.close()
 
 
-def _metric(s):
+def _turns(n):
+    from google.adk.evaluation.eval_case import Invocation
+
+    return [
+        Invocation(user_content=types.Content(role="user", parts=[types.Part(text=f"turn {i}")]))
+        for i in range(n)
+    ]
+
+
+def _metric(s, turns=3):
     scenario = type("S", (), {"conversation_plan": adk_eval.conversation_plan(s)})()
-    return adk_eval.system_of_record_success(None, [], None, scenario)
+    return adk_eval.system_of_record_success(None, _turns(turns), None, scenario)
 
 
 def test_metric_passes_a_correct_conversation_and_fails_a_bad_one(by_flow):
+    from google.adk.evaluation.evaluator import EvalStatus
+
     s = by_flow["refund_initiate"]
     asyncio.run(_converse(s, "production"))
-    assert _metric(s).overall_score == 1.0
+    good = _metric(s)
+    assert good.overall_score == 1.0
+    # ADK requires one result per invocation; the end state is graded on the last one.
+    assert len(good.per_invocation_results) == 3
+    assert [r.eval_status for r in good.per_invocation_results] == [
+        EvalStatus.NOT_EVALUATED,
+        EvalStatus.NOT_EVALUATED,
+        EvalStatus.PASSED,
+    ]
     asyncio.run(_converse(s, "prototype", fault="skip_verification"))
-    assert _metric(s).overall_score == 0.0
+    bad = _metric(s, turns=1)
+    assert bad.overall_score == 0.0 and bad.per_invocation_results[0].score == 0.0
 
 
 def test_metric_does_not_guess_when_it_cannot_find_the_conversation():
