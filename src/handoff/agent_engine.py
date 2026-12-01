@@ -40,15 +40,19 @@ REQUIREMENTS = [
 LOCAL_PROJECT = "handoff-local-check"  # a placeholder: the local check calls no Google API
 
 
-def make_app(agent: Any) -> Any:
+def make_app(agent: Any, local: bool = False) -> Any:
+    """The AdkApp Agent Engine runs. With `local`, it is configured with a placeholder project
+    and anonymous credentials, so the check can never reach, or bill, a real project, whatever
+    credentials the machine running it happens to have."""
     import vertexai
-    from google.cloud.aiplatform import initializer
     from vertexai import agent_engines
 
-    try:
-        initializer.global_config.project  # noqa: B018 - raises when no project is set
-    except ValueError:
-        vertexai.init(project=LOCAL_PROJECT, location="europe-west1")
+    if local:
+        from google.auth.credentials import AnonymousCredentials
+
+        vertexai.init(
+            project=LOCAL_PROJECT, location="europe-west1", credentials=AnonymousCredentials()
+        )
     return agent_engines.AdkApp(agent=agent, app_name=APP_NAME, plugins=[TracePlugin()])
 
 
@@ -113,7 +117,7 @@ async def check(scenario: sc.Scenario, model: Any = None, max_turns: int = 16) -
 
         model = OracleLlm(model="oracle", scenario=scenario)
     api = CustomerApi(transport=httpx.ASGITransport(app=TENANTS), backoff_s=0.0)
-    app = make_app(production_agent(model, api))
+    app = make_app(production_agent(model, api), local=True)
     session = await app.async_create_session(user_id="customer", state={"scenario_id": scenario.id})
     session_id = session["id"] if isinstance(session, dict) else session.id
     customer = RuleCustomer(scenario)

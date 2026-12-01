@@ -63,13 +63,21 @@ def main() -> int:
     missing = [k for k, v in vars(args).items() if k != "deploy" and not v]
     if missing:
         return f"missing: {', '.join(missing)}"
+    import google.auth
     import vertexai
     from google.adk.models.google_llm import Gemini
     from vertexai import agent_engines
 
     from handoff.client import CustomerApi
 
-    vertexai.init(project=args.project, location=args.region, staging_bucket=args.staging_bucket)
+    # The check above configured anonymous credentials; deploying uses the real ones.
+    credentials, _ = google.auth.default()
+    vertexai.init(
+        project=args.project,
+        location=args.region,
+        staging_bucket=args.staging_bucket,
+        credentials=credentials,
+    )
     agent = production_agent(
         Gemini(model="gemini-3.5-flash-lite"), CustomerApi(base_url=args.customer_api_url)
     )
