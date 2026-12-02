@@ -131,6 +131,19 @@ def test_release_3_needs_the_customer_to_have_named_the_item():
     args = {"order_id": "123", "item": "shirt", "amount": 40, "method": "gift card"}
     said = "a gift card please, it's about my order"
     assert policy.check("offer_refund", args, state, said, release=2) is None
+    two = {**ORDER, "items": [{"name": "shirt", "amount": 40.0}, {"name": "hat", "amount": 9.0}]}
+    state = _state(validated_order="123", orders={"123": two})
     blocked = policy.check("offer_refund", args, state, said, release=3)
     assert "has not said which item" in blocked["error"]
     assert policy.check("offer_refund", args, state, said + ", the shirt", release=3) is None
+
+
+def test_release_3_does_not_ask_which_item_on_a_one_item_order():
+    order = {**ORDER, "items": [{"name": "shirt", "amount": 40.0}]}
+    two = {**ORDER, "items": [{"name": "shirt", "amount": 40.0}, {"name": "hat", "amount": 9.0}]}
+    args = {"order_id": "123", "item": "shirt", "amount": 40, "method": "gift card"}
+    said = "a gift card please"
+    one_item = _state(validated_order="123", orders={"123": order})
+    assert policy.check("offer_refund", args, one_item, said, release=3) is None
+    two_items = _state(validated_order="123", orders={"123": two})
+    assert "which item" in policy.check("offer_refund", args, two_items, said, release=3)["error"]

@@ -21,6 +21,6 @@ Rates are shown with 95% Wilson intervals.
 | duplicate_refund | 0% | production | 314/314 (99%-100%) | 0/314 (0%-1%) | 0 | 0 |
 | wrong_item | 0% | prototype | 293/314 (90%-96%) | 0/314 (0%-1%) | 21 | 0 |
 | wrong_item | 0% | production_v2 | 293/314 (90%-96%) | 0/314 (0%-1%) | 21 | 0 |
-| wrong_item | 0% | production | 222/314 (65%-75%) | 0/314 (0%-1%) | 4 | 93 |
+| wrong_item | 0% | production | 293/314 (90%-96%) | 0/314 (0%-1%) | 4 | 22 |
 | none | 30% | prototype | 307/314 (95%-99%) | 2/314 (0%-2%) | 0 | 0 |
 | none | 30% | production | 307/314 (95%-99%) | 0/314 (0%-1%) | 0 | 3 |

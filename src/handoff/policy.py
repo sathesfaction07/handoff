@@ -104,7 +104,7 @@ def _forms(word: str) -> set[str]:
 def customer_named(item: str, customer_text: str, order_items: list[str]) -> bool:
     """Release 3: the customer has said which item. Either its full name, or a word of its name
     that no other item on the order shares ("the jeans" on an order with one pair of jeans).
-    "The second item" names nothing."""
+    "The second item" names nothing. Checked only on orders with more than one item."""
     text = " ".join(customer_text.lower().split())
     item = " ".join(item.lower().split())
     if item and item in text:
@@ -123,6 +123,8 @@ def _item_check(
     if release < 3 or customer_text is None:
         return None
     names = [i["name"] for i in order["items"]]
+    if len(names) == 1:  # one item on the order: nothing to confuse it with
+        return None
     if not customer_named(str(args.get("item", "")), customer_text, names):
         return _blocked(
             "the customer has not said which item; ask which item on the order they mean"
