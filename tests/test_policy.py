@@ -114,7 +114,23 @@ def test_customer_choices_must_come_from_the_customer():
     state = _state(validated_order="123")
     args = {"order_id": "123", "item": "shirt", "amount": 40, "method": "gift card"}
     assert policy.check("offer_refund", args, state) is None  # release 1: no grounding
-    assert (
-        "has not chosen" in policy.check("offer_refund", args, state, "refund it please")["error"]
-    )
-    assert policy.check("offer_refund", args, state, "A gift card, thanks") is None
+    said = "refund it please"
+    assert "has not chosen" in policy.check("offer_refund", args, state, said, release=2)["error"]
+    assert policy.check("offer_refund", args, state, "A gift card, thanks", release=2) is None
+
+
+def test_release_3_needs_the_customer_to_have_named_the_item():
+    two = ["michael kors jeans", "tommy hilfiger jeans", "calvin klein jacket"]
+    assert policy.customer_named("tommy hilfiger jeans", "the Tommy Hilfiger jeans please", two)
+    assert policy.customer_named("tommy hilfiger jeans", "the hilfiger ones", two)  # unique brand
+    assert policy.customer_named("calvin klein jacket", "remove the jacket", two)  # unique kind
+    assert not policy.customer_named("tommy hilfiger jeans", "remove the jeans", two)  # which?
+    assert not policy.customer_named("tommy hilfiger jeans", "remove the second item", two)
+    assert policy.customer_named("michael kors jeans", "the kors jean", two)  # singular
+    state = _state(validated_order="123")
+    args = {"order_id": "123", "item": "shirt", "amount": 40, "method": "gift card"}
+    said = "a gift card please, it's about my order"
+    assert policy.check("offer_refund", args, state, said, release=2) is None
+    blocked = policy.check("offer_refund", args, state, said, release=3)
+    assert "has not said which item" in blocked["error"]
+    assert policy.check("offer_refund", args, state, said + ", the shirt", release=3) is None

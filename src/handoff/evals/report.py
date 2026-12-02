@@ -128,7 +128,8 @@ def markdown(rows: list[dict[str, Any]], title: str, meta: dict[str, Any]) -> st
         out.append(
             f"| {f} | " + " | ".join(sums[v]["by_subflow"].get(f, "-") for v in variants) + " |"
         )
-    for a, b in (("prototype", "production"), ("production_v1", "production")):
+    pairs = (("prototype", "production"), ("production_v1", "production"))
+    for a, b in (*pairs, ("production_v2", "production")):
         if not {a, b} <= set(variants):
             continue
         c = compare(rows, a, b)

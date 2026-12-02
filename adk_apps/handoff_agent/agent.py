@@ -5,9 +5,9 @@ Without it, the agent calls the in-process mock, where every eval case starts wi
 `scenario_id` in session state and a callback turns that into a conversation id routed to the
 scenario's own seeded store. The custom metric `system_of_record_success` grades that store.
 
-Environment: HANDOFF_VARIANT (prototype, production_v1, production; default production),
-HANDOFF_MODEL (default gemini-3.5-flash-lite), GOOGLE_API_KEY for the Gemini API, or
-GOOGLE_GENAI_USE_VERTEXAI=true on Google Cloud.
+Environment: HANDOFF_VARIANT (prototype, production_v1, production_v2, production; default
+production, the latest release), HANDOFF_MODEL (default gemini-3.5-flash-lite), GOOGLE_API_KEY
+for the Gemini API, or GOOGLE_GENAI_USE_VERTEXAI=true on Google Cloud.
 """
 
 import os

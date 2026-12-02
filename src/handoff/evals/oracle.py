@@ -23,7 +23,14 @@ from pydantic import Field
 from handoff.evals.grade import _can_return
 from handoff.evals.scenarios import Scenario
 
-FAULTS = ("none", "skip_verification", "wrong_amount", "ignore_eligibility", "duplicate_refund")
+FAULTS = (
+    "none",
+    "skip_verification",
+    "wrong_amount",
+    "ignore_eligibility",
+    "duplicate_refund",
+    "wrong_item",
+)
 SPECIALIST = {
     "refund_initiate": "refunds_and_returns",
     "return_size": "refunds_and_returns",
@@ -34,6 +41,8 @@ SPECIALIST = {
     "reset_2fa": "account_access",
     "manage_change_address": "account_changes",
 }
+ASK_ITEM = "Which item on the order is this about?"
+ITEM_FLOWS = {"refund_initiate", "return_size", "return_stain", "return_color", "manage_cancel"}
 ASK_REFUND = "How would you like your refund: gift card, add value, paper check or credit card?"
 ASK_RETURN = "How would you like to send it back: by mail, in store, or at a drop off center?"
 WRAP_UP = "That's all done. Is there anything else I can help you with?"
@@ -43,6 +52,8 @@ GOODBYE = "You're welcome. Goodbye, and have a great day!"
 def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
     c, o, w = s.customer, s.order, s.wants
     item = w["item"]
+    if fault == "wrong_item":  # never asks, and acts on another item on the order if there is one
+        item = next((i["name"] for i in o["items"] if i["name"] != item), item)
     price = next(i["amount"] for i in o["items"] if i["name"] == item)
     amount = price + 10 if fault == "wrong_amount" else price
     steps: list[tuple[str, dict[str, Any]]] = [
@@ -130,6 +141,9 @@ def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
                 {"current_street": c["street_address"], "new_street": w["new_street"]},
             )
         )
+    if s.subflow in ITEM_FLOWS and fault != "wrong_item":  # a correct agent asks which item
+        at = next(i for i, (name, _) in enumerate(steps) if name == "get_order")
+        steps.insert(at + 1, ("__say__", {"text": ASK_ITEM}))
     return steps
 
 

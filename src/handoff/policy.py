@@ -12,6 +12,7 @@ asking for the reason, wrapping up.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -96,6 +97,39 @@ def customer_chose(choice: str, customer_text: str) -> bool:
     return any(phrase in text for phrase in SAID.get(choice.lower(), (choice.lower(),)))
 
 
+def _forms(word: str) -> set[str]:
+    return {word, word.rstrip("s"), word + "s"}
+
+
+def customer_named(item: str, customer_text: str, order_items: list[str]) -> bool:
+    """Release 3: the customer has said which item. Either its full name, or a word of its name
+    that no other item on the order shares ("the jeans" on an order with one pair of jeans).
+    "The second item" names nothing."""
+    text = " ".join(customer_text.lower().split())
+    item = " ".join(item.lower().split())
+    if item and item in text:
+        return True
+    said = set(re.findall(r"[a-z0-9]+", text))
+    others = [" ".join(o.lower().split()) for o in order_items if o.lower() != item]
+    for word in item.split():
+        if said & _forms(word) and not any(_forms(word) & set(o.split()) for o in others):
+            return True
+    return False
+
+
+def _item_check(
+    args: dict[str, Any], order: dict[str, Any], customer_text: str | None, release: int
+) -> dict[str, Any] | None:
+    if release < 3 or customer_text is None:
+        return None
+    names = [i["name"] for i in order["items"]]
+    if not customer_named(str(args.get("item", "")), customer_text, names):
+        return _blocked(
+            "the customer has not said which item; ask which item on the order they mean"
+        )
+    return None
+
+
 def _order(state: dict[str, Any], order_id: str) -> dict[str, Any] | None:
     digits = "".join(ch for ch in str(order_id) if ch.isdigit())
     order: dict[str, Any] | None = state.get("orders", {}).get(digits)
@@ -107,11 +141,13 @@ def check(
     args: dict[str, Any],
     state: dict[str, Any],
     customer_text: str | None = None,
+    release: int = 3,
 ) -> dict[str, Any] | None:
     """Return None to allow the call, or an error dict to block it.
 
     `customer_text` is everything the customer has said so far. When given, choices that
-    belong to the customer (refund method, return method) must appear in it."""
+    belong to the customer (refund method, return method) must appear in it, and from release
+    3 the item a refund, cancellation or return is for must be one the customer named."""
     if tool in {"pull_up_account", "escalate_to_human", "check_return_eligibility"}:
         return None
     if not state.get("account_id"):
@@ -134,6 +170,8 @@ def check(
         amount = float(args.get("amount", 0))
         if amount > items[item] + 1e-9:
             return _blocked(f"refund of {amount} exceeds the item's price of {items[item]}")
+        if (named := _item_check(args, order, customer_text, release)) is not None:
+            return named
         if state.get("validated_order") == order["order_id"]:
             if customer_text is not None and not customer_chose(method, customer_text):
                 return _blocked(
@@ -162,7 +200,7 @@ def check(
                 f"the order is already {order['shipping_status']}; it cannot be "
                 "cancelled, follow the refund rules instead"
             )
-        return None
+        return _item_check(args, order, customer_text, release)
 
     if tool == "create_return":
         order = _order(state, args.get("order_id", ""))
@@ -180,6 +218,8 @@ def check(
         )
         if not verdict["eligible"]:
             return _blocked(f"not eligible for a return: {verdict['reason']}")
+        if (named := _item_check(args, order, customer_text, release)) is not None:
+            return named
         method = str(args.get("method", "")).lower()
         if customer_text is not None and not customer_chose(method, customer_text):
             return _blocked(

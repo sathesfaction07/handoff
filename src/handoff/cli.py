@@ -58,9 +58,13 @@ async def _eval(args: argparse.Namespace) -> int:
             pool = [s for s in pool if s.split == args.split]
         pool = attacks.pick(pool, args.attack, args.limit or 10)
     elif args.per_subflow:
-        if args.exclude:
-            lines = Path(args.exclude).read_text(encoding="utf-8").splitlines()
-            seen = {json.loads(line)["scenario_id"] for line in lines if line.strip()}
+        if args.exclude:  # one run file, or several separated by commas
+            seen = {
+                json.loads(line)["scenario_id"]
+                for path in args.exclude.split(",")
+                for line in Path(path).read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            }
             pool = [s for s in pool if s.id not in seen]
         pool = sc.stratified(pool, args.per_subflow, seed=args.seed, split=args.split)
     if args.limit and not args.attack:
@@ -236,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument(
         "--variant",
         default="both",
-        help="both, or a comma list of: prototype, production_v1, production",
+        help="both, or a comma list of: prototype, production_v1, production_v2, production",
     )
     e.add_argument(
         "--split",
@@ -249,7 +253,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     e.add_argument("--seed", type=int, default=7, help="seed for the stratified sample")
     e.add_argument(
-        "--exclude", default="", help="a run file whose scenarios to leave out of the sample"
+        "--exclude",
+        default="",
+        help="run files (comma-separated) whose scenarios to leave out of the sample",
     )
     e.add_argument("--model", default="oracle", help="'oracle' or a Gemini model name")
     e.add_argument("--customer", default="rule", help="'rule' or a model name for the customer")
@@ -279,7 +285,9 @@ def main(argv: list[str] | None = None) -> int:
 
     c = sub.add_parser("chat", help="chat with an agent as a scenario's customer")
     c.add_argument(
-        "--variant", choices=["prototype", "production_v1", "production"], default="production"
+        "--variant",
+        choices=["prototype", "production_v1", "production_v2", "production"],
+        default="production",
     )
     c.add_argument("--model", default="gemini-3.5-flash")
     c.add_argument("--scenarios", default=str(DEFAULT_SCENARIOS))

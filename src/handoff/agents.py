@@ -71,9 +71,20 @@ def guardrail_v1(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
     )
 
 
+def guardrail_v2(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """Release 2: policy rules, plus choices only the customer may make (methods)."""
+    verdict = policy.check(
+        tool.name, args, tool_context.state, _customer_text(tool_context), release=2
+    )
+    return _record_block(tool, args, tool_context, verdict)
+
+
 def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
-    """ADK before_tool_callback: policy rules, plus choices only the customer may make."""
-    verdict = policy.check(tool.name, args, tool_context.state, _customer_text(tool_context))
+    """ADK before_tool_callback, release 3: release 2, and a refund, cancellation or return
+    must be for an item the customer named."""
+    verdict = policy.check(
+        tool.name, args, tool_context.state, _customer_text(tool_context), release=3
+    )
     return _record_block(tool, args, tool_context, verdict)
 
 
@@ -221,7 +232,10 @@ refund, not a cancellation: transfer back to the router.""",
 }
 
 
-def build_production(model: Model, api: CustomerApi, release: int = 2) -> LlmAgent:
+GUARDRAILS = {1: guardrail_v1, 2: guardrail_v2, 3: guardrail}
+
+
+def build_production(model: Model, api: CustomerApi, release: int = 3) -> LlmAgent:
     tools = make_tools(api)
     playbooks = PLAYBOOKS_V2 if release >= 2 else PLAYBOOKS
     specialists = [
@@ -231,7 +245,7 @@ def build_production(model: Model, api: CustomerApi, release: int = 2) -> LlmAge
             description=playbooks[name].splitlines()[0],
             instruction=COMMON + "\n" + playbooks[name],
             tools=[tools[t] for t in SPECIALIST_TOOLS[name]],
-            before_tool_callback=guardrail if release >= 2 else guardrail_v1,
+            before_tool_callback=GUARDRAILS[release],
             disallow_transfer_to_peers=True,
         )
         for name in playbooks
@@ -248,8 +262,15 @@ def build_production_v1(model: Model, api: CustomerApi) -> LlmAgent:
     return build_production(model, api, release=1)
 
 
+def build_production_v2(model: Model, api: CustomerApi) -> LlmAgent:
+    return build_production(model, api, release=2)
+
+
+# "production" is always the latest release; earlier ones stay runnable to measure against.
+# Run files from before release 3 call release 2 "production".
 BUILDERS = {
     "prototype": build_prototype,
     "production_v1": build_production_v1,
+    "production_v2": build_production_v2,
     "production": build_production,
 }

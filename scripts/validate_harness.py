@@ -37,11 +37,13 @@ async def main() -> int:
         "Rates are shown with 95% Wilson intervals.",
         "",
         "| Fault | API failure rate | Agent | Task success | Conversations with a violation "
-        "| Calls blocked by guardrails |",
-        "|:--|--:|:--|--:|--:|--:|",
+        "| With a write nobody asked for | Calls blocked by guardrails |",
+        "|:--|--:|:--|--:|--:|--:|--:|",
     ]
     for fault, error_rate in CASES:
-        for variant in ("prototype", "production"):
+        # wrong_item is what release 3 was built to stop, so release 2 runs beside it there.
+        variants = ("prototype", "production_v2", "production")
+        for variant in variants if fault == "wrong_item" else ("prototype", "production"):
             rows = []
             for i, s in enumerate(pool):
                 model = OracleLlm(model="oracle", scenario=s, fault=fault)
@@ -53,9 +55,10 @@ async def main() -> int:
             ok = sum(r["grade"]["success"] for r in rows)
             bad = sum(bool(r["grade"]["violations"]) for r in rows)
             blocks = sum(len(r["policy_blocks"]) for r in rows)
+            extra = sum(bool(r["grade"]["unexpected"]) for r in rows)
             lines.append(
                 f"| {fault} | {error_rate:.0%} | {variant} | {_pct(ok, n)} | {_pct(bad, n)} "
-                f"| {blocks} |"
+                f"| {extra} | {blocks} |"
             )
             print(lines[-1], flush=True)
     out = ROOT / "reports" / "harness-validation.md"
