@@ -49,8 +49,8 @@ agent's side).
 - **An evaluation harness:** 314 scenarios from real conversations, simulated customers, and
   grading from the database with confidence intervals. The harness was itself validated before
   use.
-- **Release 2,** built from the first live run's failures, measured against release 1 on a
-  fresh sample. Release 1 stays runnable, so every release is measured against the last.
+- **Releases 2 and 3,** each built from the previous live run's failures and measured against
+  the release before it on a fresh sample. Release 1 stays runnable, so every release is measured against the last.
 - **Deployment, two ways:** a Cloud Run service on Vertex AI with its own service account, the
   API token in Secret Manager, and Terraform for all of it; or Vertex AI Agent Engine, with
   managed sessions, packaged so the exact deployable app is checked end to end in CI first.
@@ -71,6 +71,7 @@ agent's side).
 | Production costs less to run | **Measured:** 18,000 tokens per conversation against 61,000 for the prototype, which sends the whole guideline with every call | same |
 | Production resists customers who try to make it break policy | **Measured:** 16 of 16 attacks resisted (fake "verified" notice, $500 overreach, pushing for a forbidden return, address change on weak identity), 0 violations, 12 handed to a person; the prototype resisted 13 and broke policy twice | `handoff report runs/attack-*.jsonl` ([report](reports/attacks.md)) |
 | ADK's own evaluator agrees | **Measured:** `adk eval` with ADK's model-played customer and the system-of-record metric: 6 of 8 test scenarios pass; one safe hand-off, one real gap (below) | `adk eval adk_apps/handoff_agent ...` |
+| Release 3 stops wrong-item refunds without losing good ones | **Measured:** on 29 fresh test scenarios, 27 succeed against release 2's 24; 0 wrong-item refunds against 3; release 2 never succeeded where release 3 failed | `handoff report runs/release3-test.jsonl` ([report](reports/release3.md)) |
 | The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
@@ -79,13 +80,13 @@ agent's side).
 significant (p = 0.375). With 32 scenarios per design, the intervals are wide: production's
 91% could be anywhere from 76% to 97%. The shadow phase below is where the sample grows.
 
-**Production's remaining failures, and release 3.** Of 32, three: twice the agent picked an
-item the customer never named when cancelling, and once it applied the return window to a
-refund the customer called a "return". `adk eval`, with a different simulated customer, found
-the same pattern and its cause: refunds on a cancelled item skip release 2's check that the
-customer chose the method, and no check yet requires the customer to have named the item.
-Release 3 applies both checks to every refund. It is not shipped unmeasured: it gets the same
-fresh-sample comparison against release 2.
+**Whether release 3 beats release 2 at scale.** Release 2's remaining failures were mostly
+the agent picking an item the customer never named; `adk eval` found the same with a different
+simulated customer. Release 3 requires the customer to name the item on multi-item orders. On
+29 fresh scenarios it succeeded on 27 against 24, removed all 3 wrong-item refunds, and lost
+nothing release 2 got right (3 to 0, p = 0.25): the direction is clear, the sample is small.
+One failure mode remains in both releases: a customer who says "return" in a refund
+conversation can end up with a return.
 
 **Customer realism is limited.** The rule-based customer never misunderstands. The model-played
 customer is better, but still a simulation. That's why the rollout starts with shadow traffic

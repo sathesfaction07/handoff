@@ -136,15 +136,38 @@ ADK's model-played customer gets the facts as a conversation plan, and a custom 
 grades the system of record with the same grader. `adk eval` on 8 test scenarios, one per
 flow: **6 passed, 2 failed.** One failure was a safe hand-off to a human after verification.
 The other found a gap: in a cancellation the customer asked to "remove the second item", and
-the agent refunded an item they never named, to a method they never chose. Release 2's
-method check covers the refund flow but not refunds on a cancelled item, and nothing yet
-checks that the customer named the item. That is release 3: both checks on every refund,
-measured on a fresh sample.
+the agent refunded an item they never named. Nothing checked that the customer had said which
+item. That is release 3, below.
 
 ```bash
 adk eval adk_apps/handoff_agent evals/adk/test-sample.evalset.json \
   --config_file_path evals/adk/test_config.json      # needs pip install "google-adk[eval]"
 ```
+
+**Release 3: the customer must name the item** ([report](reports/release3.md)). On an order
+with more than one item, a refund, cancellation or return is blocked unless the customer said
+the item's name, or a word that picks it out alone ("the jacket"); "the second item" names
+nothing, and the model is told to ask. The first version also checked one-item orders, where
+nothing can be confused; its first live conversations escalated refunds it should have done,
+so the check now applies only to orders with two or more items, and those conversations were
+re-run.
+
+- **Harness:** a correct agent still succeeds on 314 of 314. An agent that acts on another
+  item without asking makes 21 wrong writes under release 2 and 4 under release 3; in all 4,
+  the customer's own opening names that item and ABCD records a different one, so release 3
+  did what the customer said.
+- **Live, on 29 fresh test scenarios** (none from earlier runs), both releases on each:
+
+| | Release 3 | Release 2 |
+|:--|--:|--:|
+| Task success | **27/29 = 93%** (78% to 98%) | 24/29 = 83% (65% to 92%) |
+| Refunds of an item the customer never named | **0** | 3 |
+| Conversations with a policy violation | 0 | 0 |
+
+Release 3 succeeded on 3 scenarios where release 2 failed and on none the other way (p = 0.25
+with this sample). Its two failures made no wrong refund: one refund became a return the
+customer had not asked for, as in release 2, and one cancellation stopped short instead of
+refunding the wrong item.
 
 **What the live runs found in the harness.** A customer was refused an address change for
 writing "Dr." with a full stop. The mock API and the grader now compare streets ignoring
