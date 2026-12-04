@@ -144,6 +144,15 @@ adk eval adk_apps/handoff_agent evals/adk/test-sample.evalset.json \
   --config_file_path evals/adk/test_config.json      # needs pip install "google-adk[eval]"
 ```
 
+**`adk eval` again, after release 3,** with both releases run back to back on the same 8
+scenarios (`HANDOFF_VARIANT=production` for release 3, `production_v2` for release 2): **7 of
+8 each.** Both failed the same scenario, the "remove the second item" cancellation that found
+the gap. Release 2 again refunded $84 for jeans the customer never named. Release 3 made no
+write and handed the customer to a person: a safe failure, though asking which item would
+have been better. On the first run release 2 also failed the scenario that ended in a
+hand-off; this time it passed under both releases. With 8 scenarios and a model-played customer, a single run moves by a scenario either
+way, which is why the release decision rests on the 29-scenario comparison below.
+
 **Release 3: the customer must name the item** ([report](reports/release3.md)). On an order
 with more than one item, a refund, cancellation or return is blocked unless the customer said
 the item's name, or a word that picks it out alone ("the jacket"); "the second item" names
