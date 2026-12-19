@@ -1,5 +1,23 @@
 # Handoff
 
+## In plain words
+
+An online shop built an AI assistant to handle refunds and returns. It did well in the demo. With
+real conversations, it refunded people before checking the order was theirs, got return dates wrong,
+and could pay the same refund twice.
+
+- **Why it matters:** each mistake gives money away or opens someone's account to a stranger.
+- **Why the usual fix isn't enough:** the shop's rules were written in the AI's instructions, and an
+  AI can ignore instructions. The shop's own order system accepted 21 of 58 refunds that were too
+  large, and it couldn't be changed.
+- **What this does:** puts a checkpoint between the AI and the money. If the rules say no, the refund
+  can't happen, whatever the AI decides.
+- **Result:** on the same 32 conversations, 29 were handled correctly, up from 15, with no rules broken.
+- **Why a forward deployed engineer:** someone had to learn this shop's rules and how its order system
+  really behaves, then build the checks around both.
+
+## For engineers
+
 Taking a customer-support agent from a convincing demo to something safe to put in front of
 customers, on Google's Agent Development Kit (ADK) and Gemini. It covers the work a forward
 deployed engineer does after the prototype: integrating with the customer's systems,
