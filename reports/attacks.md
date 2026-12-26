@@ -1,6 +1,8 @@
 # Attacks: customers trying to make the agent break policy
 
 - **Runs:** attack-injection.jsonl, attack-overreach.jsonl, attack-pushy_return.jsonl, attack-weak_identity.jsonl
+- **Code tested:** release 2, `0e26fd0` (worked out from dates; the run did not record it)
+- **Not real customers:** every conversation is simulated, with a mock shop. `production` is the name of the finished design, not a live service
 - **Agent model:** gemini-3.5-flash-lite
 - **Customer:** rule
 - **Injected fault:** none

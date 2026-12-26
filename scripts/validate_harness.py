@@ -7,6 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
+from handoff.cli import _code_version
 from handoff.evals import scenarios as sc
 from handoff.evals.customers import RuleCustomer
 from handoff.evals.oracle import FAULTS, OracleLlm
@@ -33,6 +34,9 @@ async def main() -> int:
         "perfect agent; each fault makes it misbehave in one known way. Every row is all",
         f"{len(pool)} scenarios through the real agents, tools, API and grader, with the",
         "rule-based customer. Regenerate with `python scripts/validate_harness.py`.",
+        "",
+        f"**Code tested:** {_code_version()}. Every conversation is simulated, with a mock shop:",
+        "`production` is the name of the finished design, not a live service.",
         "",
         "Rates are shown with 95% Wilson intervals.",
         "",

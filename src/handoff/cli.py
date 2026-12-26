@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,21 @@ QUOTA = re.compile(
     r"|ConnectError|ConnectTimeout|ReadTimeout|ReadError|WriteError|RemoteProtocolError",
     re.IGNORECASE,
 )
+
+
+def _code_version() -> str:
+    """The commit being tested, so that a score can be traced to the code that earned it."""
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+        return done.stdout.strip() if done.returncode == 0 else ""
+
+    try:
+        commit = git("rev-parse", "--short=7", "HEAD")
+        changed = git("status", "--porcelain", "--", "src/handoff")
+    except OSError:  # git is not installed
+        return "unknown"
+    return (commit or "unknown") + (" with uncommitted changes" if changed else "")
 
 
 def _quiet() -> None:
@@ -78,6 +94,7 @@ async def _eval(args: argparse.Namespace) -> int:
             row = json.loads(line)
             done.add((row["scenario_id"], row["variant"]))
     tracer = TracePlugin(Pacer(args.rpm))
+    code = _code_version()
     todo = [(s, v) for s in pool for v in variants if (s.id, v) not in done]
     print(f"{len(todo)} conversations to run ({len(done)} already in {out})")
     with out.open("a", encoding="utf-8", newline="\n") as fh:
@@ -107,6 +124,7 @@ async def _eval(args: argparse.Namespace) -> int:
                     f"Re-run with --resume later.\n  {row['error'][:200]}"
                 )
                 return 3
+            row["code"] = code
             row["model"] = args.model
             row["customer_model"] = args.customer
             row["fault"] = args.fault
@@ -130,6 +148,10 @@ def _report(args: argparse.Namespace) -> int:
     rows = [r for p in args.runs for r in load(Path(p))]
     meta = {
         "Runs": ", ".join(Path(p).name for p in args.runs),
+        "Code tested": args.code
+        or ", ".join(sorted({r.get("code", "not recorded") for r in rows})),
+        "Not real customers": "every conversation is simulated, with a mock shop. `production` is "
+        "the name of the finished design, not a live service",
         "Agent model": ", ".join(sorted({r.get("model", "?") for r in rows})),
         "Customer": ", ".join(sorted({r.get("customer_model", "?") for r in rows})),
         "Injected fault": ", ".join(sorted({r.get("fault", "none") for r in rows})),
@@ -276,6 +298,7 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("report", help="summarise one or more run files")
     r.add_argument("runs", nargs="+")
     r.add_argument("--title", default="Evaluation report")
+    r.add_argument("--code", help="the code tested, for runs older than the recorded commit")
     r.add_argument("--md", help="also write the report to this file")
 
     s = sub.add_parser("serve-api", help="run the mock customer API on a port")

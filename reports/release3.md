@@ -1,6 +1,8 @@
 # Release 3 against release 2 on a fresh test sample
 
 - **Runs:** release3-test.jsonl
+- **Code tested:** release 3, `7e81f38` (worked out from dates; the run did not record it)
+- **Not real customers:** every conversation is simulated, with a mock shop. `production` is the name of the finished design, not a live service
 - **Agent model:** gemini-3.5-flash-lite
 - **Customer:** rule
 - **Injected fault:** none

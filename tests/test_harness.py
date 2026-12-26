@@ -6,6 +6,7 @@ in production. If any of this fails, a real model's numbers from this harness me
 """
 
 import asyncio
+import json
 
 import pytest
 
@@ -87,3 +88,15 @@ def test_every_write_is_traceable_to_its_conversation(by_flow):
     assert r["audit"] and {a["conversation_id"] for a in r["audit"]} == {r["conversation_id"]}
     tools = [s for s in r["trace"] if s["type"] == "tool"]
     assert [t["tool"] for t in tools] == r["tool_calls"]
+
+
+def test_a_report_says_which_code_was_tested(tmp_path, capsys):
+    from handoff import cli
+
+    run = tmp_path / "run.jsonl"
+    cli.main(["eval", "--per-subflow", "1", "--limit", "1", "--out", str(run)])
+    code = json.loads(run.read_text(encoding="utf-8").splitlines()[0])["code"]
+    assert code == cli._code_version()
+    capsys.readouterr()
+    cli.main(["report", str(run)])
+    assert f"**Code tested:** {code}" in capsys.readouterr().out

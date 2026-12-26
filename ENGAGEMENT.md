@@ -57,11 +57,15 @@ agent's side).
 
 ## Proof that it works
 
+"Production" below is the name of the finished design. It has never served real customers: every
+conversation is simulated, with a mock shop. The README lists
+[which code each score tested](README.md#which-code-each-score-tested).
+
 | Claim | Evidence | Reproduce |
 |:--|:--|:--|
 | The grader and guardrails never misfire on a correct agent | **Measured:** the oracle agent succeeds on 314 of 314 scenarios on both designs, with 0 violations and 0 blocked calls | `python scripts/validate_harness.py` |
-| Skipped verification is caught, and stopped in production | **Measured:** 142 of 314 prototype conversations violate policy; 0 in production, with 149 calls blocked | same |
-| Returns outside the membership rules are caught and stopped | **Measured:** 37 violations on the prototype; 0 in production, with 37 blocks, and the end state is correct in all 314 | same |
+| Skipped verification is caught, and the production design stops it | **Measured:** 142 of 314 prototype conversations violate policy; 0 with the production design, with 149 calls blocked | same |
+| Returns outside the membership rules are caught and stopped | **Measured:** 37 violations on the prototype; 0 with the production design, with 37 blocks, and the end state is correct in all 314 | same |
 | The API's own limit is weaker than the policy | **Measured:** of 58 deliberate over-refunds, the API refused 37 (single-item orders) and accepted 21 (multi-item orders); the guardrail blocked all 58 | same |
 | A repeated refund call refunds once | **Measured:** 314 of 314 with the oracle calling refund twice | `pytest tests/test_harness.py` |
 | Outages fail safe | **Measured:** with 30% of API calls failing, production has 0 violations; the prototype has 2 | `python scripts/validate_harness.py` |
@@ -97,7 +101,7 @@ on real conversations, not with these numbers alone.
 
 | Phase | What changes | Gate to move on |
 |:--|:--|:--|
-| 1. Offline evaluation (done) | Live runs of both designs on a fresh test sample | Met: 0 violations in 32 production conversations; task success 91% (76% to 97%), to be compared with the human team's rate in shadow |
+| 1. Offline evaluation (done) | Live runs of both designs on a fresh test sample | Met: 0 violations in 32 simulated conversations with release 2; task success 91% (76% to 97%), to be compared with the human team's rate in shadow |
 | 2. Shadow | The agent drafts a reply for every real chat in the eight flows; humans still answer; drafts and proposed tool calls are logged, never executed | A week of shadow traffic graded the same way: no proposed write would have broken policy; humans would have accepted most drafts |
 | 3. Assist | The agent answers; every write waits for one click from a human agent | Approval rate stays high; every rejected write is reviewed and becomes an eval scenario |
 | 4. Automate | Reads and low-risk writes (password and two-factor resets) run unattended; refunds and returns stay on approval | Monthly audit sample stays clean; escalation rate stable |

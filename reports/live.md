@@ -1,6 +1,8 @@
 # Live results: release 2 on a fresh test sample
 
 - **Runs:** final-test-flash-lite.jsonl
+- **Code tested:** release 2, `0e26fd0` (worked out from dates; the run did not record it)
+- **Not real customers:** every conversation is simulated, with a mock shop. `production` is the name of the finished design, not a live service
 - **Agent model:** gemini-3.5-flash-lite
 - **Customer:** rule
 - **Injected fault:** none

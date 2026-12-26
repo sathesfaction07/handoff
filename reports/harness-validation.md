@@ -5,6 +5,10 @@ perfect agent; each fault makes it misbehave in one known way. Every row is all
 314 scenarios through the real agents, tools, API and grader, with the
 rule-based customer. Regenerate with `python scripts/validate_harness.py`.
 
+**Code tested:** release 3, `7e81f38`. The seven production rows came out the same with release 4,
+`9a78fe3`. Every conversation is simulated, with a mock shop: `production` is the name of the finished
+design, not a live service.
+
 Rates are shown with 95% Wilson intervals.
 
 | Fault | API failure rate | Agent | Task success | Conversations with a violation | With a write nobody asked for | Calls blocked by guardrails |

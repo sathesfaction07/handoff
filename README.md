@@ -100,15 +100,33 @@ What this shows:
 
 - **The grader and the guardrails never misfire on a correct agent.** The perfect agent scores
   314 of 314 on both designs, with no false violations and no false blocks.
-- **Every fault is caught.** On the prototype the grader flags it; in production the guardrails
+- **Every fault is caught.** On the prototype the grader flags it; in the production design the guardrails
   stop it before the API, which turns a policy breach into a task the agent didn't finish (or
   escalates).
 - **The customer's own API check was weaker than the policy.** It refuses a refund larger than
   the whole order, so it stopped 37 over-refunds. In multi-item orders it let 21 through,
   because the policy limit is the item's price, not the order total.
-- **A failing API does no harm in production.** When the API was still down after every retry,
+- **A failing API does no harm in the production design.** When the API was still down after every retry,
   the prototype carried on without verification twice; production blocked the step and failed
   safely.
+
+### Which code each score tested
+
+In this repository, **production** is the name of the finished design, as opposed to the prototype. It
+has never served real customers. Every conversation here is simulated, with a mock shop.
+
+| Score | Version of the agent | Code |
+|:--|:--|:--|
+| 29 of 32 ([report](reports/live.md)) and 16 of 16 attacks ([report](reports/attacks.md)) | Release 2 | `0e26fd0` |
+| 27 of 29 ([report](reports/release3.md)) | Release 3 | `7e81f38` |
+| The same answers to 688 recorded tool calls | Release 4 | `9a78fe3` |
+| Success rate with a real model | Release 4 | **Not measured yet** |
+
+These runs didn't record their commit. It was worked out afterwards from file dates and the project's
+history: the agent, its rules, its tools and its API client did not change while the 29 of 32 and the
+attacks ran, and every release 3 conversation ran after that release's last fix. New runs record the
+commit by themselves. The conversations themselves aren't published, so the scores can't yet be
+recomputed from this repository alone.
 
 ### With Gemini as the agent
 
@@ -218,8 +236,8 @@ twice:
 
 - **Release 3 stays runnable** and the tests show it failing, so the holes can be seen
   (`tests/test_release4.py`).
-- **Nothing else changed.** I replayed the 688 tool calls that Gemini made in 172 recorded production
-  conversations: releases 3 and 4 gave the same answer to every one
+- **Nothing else changed.** I replayed the 688 tool calls that Gemini made in 172 recorded
+  conversations with simulated customers: releases 3 and 4 gave the same answer to every one
   (`scripts/replay_release4.py`). The seven production rows of the
   [harness validation](reports/harness-validation.md) come out the same.
 - **Not measured:** how release 4 does in new conversations with a real model, or whether a model can
