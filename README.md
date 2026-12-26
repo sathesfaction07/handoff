@@ -16,7 +16,8 @@ and could pay the same refund twice.
 - **What those conversations missed:** while I was building a page where anyone can try to break the
   rules, I found two ways past them. One paid for the same item twice. The other let someone prove who
   they were and then change another customer's account. Both are [closed](#release-4-two-holes-the-tests-had-missed).
-- **Try it yourself:** the page runs on your own computer with [two commands](docs/HOSTING.md).
+- **Try it yourself:** [can you make this AI give away money?](https://handoff-demo-nsw6.onrender.com) If nobody has visited for a
+  while, the page takes about a minute to wake up.
 - **Why a forward deployed engineer:** someone had to learn this shop's rules and how its order system
   really behaves, then build the checks around both.
 
@@ -204,7 +205,7 @@ refunding the wrong item.
 ### Release 4: two holes the tests had missed
 
 Every number above comes from customers who behave as a test script says. To let strangers play the
-AI on a [public page](docs/HOSTING.md), I tried to beat the rules myself first, and release 3 lost
+AI on a [public page](https://handoff-demo-nsw6.onrender.com), I tried to beat the rules myself first, and release 3 lost
 twice:
 
 | What happened | Why release 3 allowed it | Release 4 |

@@ -4,8 +4,8 @@ The demo is a web page where people can watch recorded conversations and try to 
 rules. It stores nothing, needs no database and calls no AI unless live chat is unlocked, so any
 host that runs a container or a Python web app will do.
 
-**Status:** tested on one computer, and as a container in this repository's automatic checks. It has
-not been put online yet.
+**Status:** online since 26 December 2026 at https://handoff-demo-nsw6.onrender.com, on Render's free
+plan, with live chat off. The container is also built and tried in this repository's automatic checks.
 
 ## Run it on your own computer
 
@@ -40,6 +40,21 @@ docker run --rm -p 8080:8080 -e HANDOFF_APP=handoff.demo:create_demo handoff
 | [Render](https://render.com/docs/free), free plan | A Render account | Not Google Cloud. The first visit after a quiet spell takes about a minute |
 
 Google AI Studio can also publish to the Starter Tier, but it builds Node.js apps and this is Python.
+
+### How the live page is set up on Render
+
+New > Web Service > Public Git Repository, with this repository's address. Then:
+
+| Field | Value |
+|:--|:--|
+| Language | Docker |
+| Compute | **Free** (a paid plan is selected at first) |
+| Environment variable | `HANDOFF_APP` = `handoff.demo:create_demo` |
+| Advanced > Health Check Path | `/health` |
+
+Set up this way, Render doesn't follow new commits. After a change, choose Manual Deploy there.
+
+### Your own Google Cloud project
 
 On your own Google Cloud project, one command builds and publishes it:
 
