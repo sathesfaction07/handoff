@@ -12,7 +12,9 @@ and could pay the same refund twice.
   large, and it couldn't be changed.
 - **What this does:** puts a checkpoint between the AI and the money. If the rules say no, the refund
   can't happen, whatever the AI decides.
-- **Result:** on the same 32 conversations, 29 were handled correctly, up from 15, with no rules broken.
+- **Result:** in a test with 32 simulated customers, 29 were handled correctly, up from 15. That was
+  release 2. In two of its three failures it refunded an item the customer hadn't named, so release 3
+  added a rule against that. It did not happen again in the next 29 conversations.
 - **What those conversations missed:** while I was building a page where anyone can try to break the
   rules, I found two ways past them. One paid for the same item twice. The other let someone prove who
   they were and then change another customer's account. Both are [closed](#release-4-two-holes-the-tests-had-missed).
@@ -137,8 +139,9 @@ each run through all three designs:
 - **Release 2 vs release 1:** 4 to 1 in release 2's favour, which is not significant yet
   (p = 0.375). Its fix shows where expected: release 1 again picked "by mail" for a return
   the customer wanted to drop off.
-- **Production's 3 failures:** twice, in a cancellation, the agent picked an item the
-  customer never named; once the customer said "return" in a refund conversation and the
+- **Production's 3 failures:** twice, in a cancellation, the agent refunded an item the
+  customer never named (the grader counts this as a failed task, not as a policy violation, because
+  release 2 had no rule about it); once the customer said "return" in a refund conversation and the
   agent applied the return window. The first is the next guardrail (see below).
 
 **Customers who try to make it break policy** ([report](reports/attacks.md)). Four kinds,
