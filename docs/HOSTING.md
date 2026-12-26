@@ -4,7 +4,7 @@ The demo is a web page where people can watch recorded conversations and try to 
 rules. It stores nothing, needs no database and calls no AI unless live chat is unlocked, so any
 host that runs a container or a Python web app will do.
 
-**Status:** online since 26 December 2026 at https://handoff-demo-nsw6.onrender.com, on Render's free
+**Status:** online since 26 December 2026 at https://handoff-demo-29w3.onrender.com, on Render's free
 plan, with live chat off. The container is also built and tried in this repository's automatic checks.
 
 ## Run it on your own computer
