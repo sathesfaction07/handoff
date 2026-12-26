@@ -59,8 +59,10 @@ ORDER = {
 }
 
 
-def _state(**extra):
-    return {"account_id": "A1", "member_level": "guest", "orders": {"123": ORDER}, **extra}
+def _state(verified=(), **extra):
+    checked = {"verified_fields": list(verified), "verified_by_account": {"A1": list(verified)}}
+    known = {"account_id": "A1", "member_level": "guest", "orders": {"123": ORDER}}
+    return known | checked | extra
 
 
 def test_everything_needs_an_account_first():
@@ -81,7 +83,7 @@ def test_refund_cannot_exceed_the_item_price():
 
 def test_guest_cannot_be_refunded_for_a_shipped_cancellation():
     args = {"order_id": "123", "item": "shirt", "amount": 40, "method": "original payment"}
-    verdict = policy.check("offer_refund", args, _state(verified_fields=["account_id", "order_id"]))
+    verdict = policy.check("offer_refund", args, _state(verified=["account_id", "order_id"]))
     assert "guests must wait" in verdict["error"]
 
 
@@ -100,10 +102,9 @@ def test_return_outside_the_window_is_blocked():
 
 
 def test_address_change_needs_three_verified_details():
-    assert policy.check("update_address", {}, _state(verified_fields=["zip_code", "phone"]))
+    assert policy.check("update_address", {}, _state(verified=["zip_code", "phone"]))
     assert (
-        policy.check("update_address", {}, _state(verified_fields=["zip_code", "phone", "email"]))
-        is None
+        policy.check("update_address", {}, _state(verified=["zip_code", "phone", "email"])) is None
     )
 
 

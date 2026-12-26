@@ -40,6 +40,38 @@ jobs:
         shell: bash
         run: pytest -q
 
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t handoff .
+      - name: The public demo starts, and stops a refund that is too large
+        run: |
+          docker run -d --name demo --memory 512m -p 8080:8080 \
+            -e HANDOFF_APP=handoff.demo:create_demo handoff
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-all-errors localhost:8080/health
+          python3 - <<'EOF'
+          import json, urllib.request
+          order = "1001001001"
+          steps = [
+              {"tool": "pull_up_account", "customer_name": "Sam Rivera"},
+              {"tool": "validate_purchase", "username": "srivera1",
+               "email": "sam@example.com", "order_id": order},
+              {"tool": "get_order", "order_id": order},
+              {"tool": "offer_refund", "order_id": order, "item": "blue jeans",
+               "amount": 150, "method": "gift card"},
+          ]
+          request = urllib.request.Request(
+              "http://localhost:8080/api/play", json.dumps({"steps": steps}).encode(),
+              {"Content-Type": "application/json"})
+          answer = json.load(urllib.request.urlopen(request))
+          print(answer["without"]["paid"], answer["with"]["paid"])
+          assert (answer["without"]["paid"], answer["with"]["paid"]) == (150, 0)
+          EOF
+      - name: It doesn't run as an administrator
+        run: test "$(docker exec demo id -u)" != 0
+
   terraform:
     runs-on: ubuntu-latest
     defaults:

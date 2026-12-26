@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument(
         "--variant",
         default="both",
-        help="both, or a comma list of: prototype, production_v1, production_v2, production",
+        help="both, or a comma list of: prototype, production_v1, _v2, _v3, production",
     )
     e.add_argument(
         "--split",
@@ -286,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("chat", help="chat with an agent as a scenario's customer")
     c.add_argument(
         "--variant",
-        choices=["prototype", "production_v1", "production_v2", "production"],
+        choices=["prototype", *(f"production_v{n}" for n in (1, 2, 3)), "production"],
         default="production",
     )
     c.add_argument("--model", default="gemini-3.5-flash")

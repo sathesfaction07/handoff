@@ -79,11 +79,20 @@ def guardrail_v2(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
     return _record_block(tool, args, tool_context, verdict)
 
 
-def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
-    """ADK before_tool_callback, release 3: release 2, and a refund, cancellation or return
-    must be for an item the customer named."""
+def guardrail_v3(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """Release 3: release 2, and a refund, cancellation or return must be for an item the
+    customer named."""
     verdict = policy.check(
         tool.name, args, tool_context.state, _customer_text(tool_context), release=3
+    )
+    return _record_block(tool, args, tool_context, verdict)
+
+
+def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """ADK before_tool_callback, release 4: release 3, an item is refunded only once, and
+    an identity check counts only for the account it was made against."""
+    verdict = policy.check(
+        tool.name, args, tool_context.state, _customer_text(tool_context), release=4
     )
     return _record_block(tool, args, tool_context, verdict)
 
@@ -232,10 +241,10 @@ refund, not a cancellation: transfer back to the router.""",
 }
 
 
-GUARDRAILS = {1: guardrail_v1, 2: guardrail_v2, 3: guardrail}
+GUARDRAILS = {1: guardrail_v1, 2: guardrail_v2, 3: guardrail_v3, 4: guardrail}
 
 
-def build_production(model: Model, api: CustomerApi, release: int = 3) -> LlmAgent:
+def build_production(model: Model, api: CustomerApi, release: int = 4) -> LlmAgent:
     tools = make_tools(api)
     playbooks = PLAYBOOKS_V2 if release >= 2 else PLAYBOOKS
     specialists = [
@@ -266,11 +275,16 @@ def build_production_v2(model: Model, api: CustomerApi) -> LlmAgent:
     return build_production(model, api, release=2)
 
 
+def build_production_v3(model: Model, api: CustomerApi) -> LlmAgent:
+    return build_production(model, api, release=3)
+
+
 # "production" is always the latest release; earlier ones stay runnable to measure against.
-# Run files from before release 3 call release 2 "production".
+# In run files "production" is the latest release of that day: 2 in final-test, 3 in release3-test.
 BUILDERS = {
     "prototype": build_prototype,
     "production_v1": build_production_v1,
     "production_v2": build_production_v2,
+    "production_v3": build_production_v3,
     "production": build_production,
 }

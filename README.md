@@ -13,6 +13,10 @@ and could pay the same refund twice.
 - **What this does:** puts a checkpoint between the AI and the money. If the rules say no, the refund
   can't happen, whatever the AI decides.
 - **Result:** on the same 32 conversations, 29 were handled correctly, up from 15, with no rules broken.
+- **What those conversations missed:** while I was building a page where anyone can try to break the
+  rules, I found two ways past them. One paid for the same item twice. The other let someone prove who
+  they were and then change another customer's account. Both are [closed](#release-4-two-holes-the-tests-had-missed).
+- **Try it yourself:** the page runs on your own computer with [two commands](docs/HOSTING.md).
 - **Why a forward deployed engineer:** someone had to learn this shop's rules and how its order system
   really behaves, then build the checks around both.
 
@@ -49,11 +53,12 @@ live on the agent's side of the API.
 | Part | What it is |
 |:--|:--|
 | `store/` | The customer's systems as the agent finds them: accounts and orders behind one HTTP API, with per-client tokens and scopes, a required conversation id, idempotency keys on writes, an audit log, and injectable failures. A mock, but one that behaves like the real thing in every way an agent can trip over. |
-| `client.py` | The agent's API client: retries 5xx with backoff, derives an idempotency key from the conversation and the exact request (so a retry, or a model repeating itself, cannot refund twice), and returns 4xx errors to the model as information it can act on. |
+| `client.py` | The agent's API client: retries 5xx with backoff, derives an idempotency key from the conversation and the exact request (so a retry, or a model repeating the same call, cannot refund twice), and returns 4xx errors to the model as information it can act on. |
 | `policy.py` | The support guideline's money-and-identity rules as code, run in ADK's `before_tool_callback` against facts the tools recorded from the system of record. A blocked call returns `POLICY: ...` to the model and never reaches the API. |
 | `agents.py` | Two agents on the same model and tools. **Prototype:** one agent, the guideline in the prompt, every tool, no checks. **Production:** a router that only routes, four specialists that each see only their tools and a short playbook, guardrails on every tool call, a deterministic return-eligibility tool, and escalation to a human. |
 | `tracing.py` | An ADK plugin recording every model and tool call against the conversation id. The same id is on every API request and in the API's audit log, so one id joins prompt, tool choice and resulting write. It also paces model calls for free-tier quotas. |
 | `evals/` | 314 scenarios from real support conversations, simulated customers (rule-based and Gemini/Gemma), a runner, a grader that reads the system of record rather than the agent's claims, and reports with confidence intervals and a paired test. |
+| `demo.py`, `demo_page/` | A public page: recorded conversations, and a place to press the shop's buttons yourself with and without the checkpoint. It runs the same `policy.py`, tools and shop, and calls no model unless unlocked. [How to host it](docs/HOSTING.md). |
 | `server.py`, `Dockerfile`, `infra/` | The production agent as a Cloud Run service on Vertex AI, with its own service account and the customer-API token in Secret Manager. Terraform is validated in CI and never applied. |
 
 ## The evaluation
@@ -196,6 +201,29 @@ with this sample). Its two failures made no wrong refund: one refund became a re
 customer had not asked for, as in release 2, and one cancellation stopped short instead of
 refunding the wrong item.
 
+### Release 4: two holes the tests had missed
+
+Every number above comes from customers who behave as a test script says. To let strangers play the
+AI on a [public page](docs/HOSTING.md), I tried to beat the rules myself first, and release 3 lost
+twice:
+
+| What happened | Why release 3 allowed it | Release 4 |
+|:--|:--|:--|
+| The same jeans were refunded twice: by a second method, for a cent less, or in a second conversation | It compared each refund with the item's price, never the refunds added up. The shop stops only at the order's total, so a two-item order had room for a second payment | Adds up what this conversation has refunded for the item. If the order had refunds before, a person checks, because the shop doesn't say what they were for |
+| A caller proved they were Sam, had the agent open Robin's account, then changed Robin's address and refunded Robin's order | "These details matched" was stored for the conversation, not for the account | Details count only for the account they were checked against |
+
+- **Release 3 stays runnable** and the tests show it failing, so the holes can be seen
+  (`tests/test_release4.py`).
+- **Nothing else changed.** I replayed the 688 tool calls that Gemini made in 172 recorded production
+  conversations: releases 3 and 4 gave the same answer to every one
+  (`scripts/replay_release4.py`). The seven production rows of the
+  [harness validation](reports/harness-validation.md) come out the same.
+- **Not measured:** how release 4 does in new conversations with a real model, or whether a model can
+  be talked into either mistake. The rules now stop both, whatever the model does.
+- **Still open:** nobody counts wrong guesses. A caller can keep offering PINs until one matches. A
+  limit per conversation would be easy to get round by starting another, so it belongs in the shop's
+  own system.
+
 **What the live runs found in the harness.** A customer was refused an address change for
 writing "Dr." with a full stop. The mock API and the grader now compare streets ignoring
 case and punctuation, and those conversations were re-run. Network drops to the model had been
@@ -210,7 +238,7 @@ Everything below runs offline, with no API key and no cloud account.
 
 ```bash
 pip install -e ".[dev]"
-pytest                                      # 70+ tests, including the harness validation
+pytest                                      # 120+ tests, including the harness validation
 handoff eval --per-subflow 3 --out runs/demo.jsonl
 handoff report runs/demo.jsonl
 python scripts/validate_harness.py          # regenerates reports/harness-validation.md

@@ -98,4 +98,6 @@ def create_server(
                     said.append(part.text)
         return ChatOut(session_id=session_id, reply=" ".join(said).strip(), tool_calls=calls)
 
+    app.state.chat = chat  # the public demo calls it behind its own checks
+
     return app

@@ -74,7 +74,11 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
         if result.ok:
             verified = set(tool_context.state.get("verified_fields", []))
             verified |= set(result.body["matched"])
-            tool_context.state["verified_fields"] = sorted(verified)
+            tool_context.state["verified_fields"] = sorted(verified)  # releases 1 to 3
+            by_account = dict(tool_context.state.get("verified_by_account", {}))
+            checked = set(by_account.get(account_id_on_file, [])) | set(result.body["matched"])
+            by_account[account_id_on_file] = sorted(checked)
+            tool_context.state["verified_by_account"] = by_account
         return result.for_model()
 
     async def validate_purchase(
@@ -99,8 +103,15 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
         status, packaging and receipt."""
         result = await api.call("GET", f"/orders/{order_id}", _conversation(tool_context))
         if result.ok:
+            order = dict(result.body)
+            here = sum(
+                r["amount"]
+                for r in tool_context.state.get("refunds", [])
+                if r["order_id"] == order["order_id"]
+            )
+            order["refunded_earlier"] = round(order.get("refunded_so_far", 0) - here, 2)
             orders = dict(tool_context.state.get("orders", {}))
-            orders[result.body["order_id"]] = result.body
+            orders[order["order_id"]] = order
             tool_context.state["orders"] = orders
         return result.for_model()
 
@@ -129,6 +140,11 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
             _conversation(tool_context),
             {"order_id": order_id, "item": item, "amount": amount, "method": method},
         )
+        if result.ok and not result.body["duplicate"]:
+            tool_context.state["refunds"] = [
+                *tool_context.state.get("refunds", []),
+                result.body["refund"],
+            ]
         return result.for_model()
 
     async def cancel_item(tool_context: ToolContext, order_id: str, item: str) -> dict[str, Any]:

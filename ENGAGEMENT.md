@@ -72,6 +72,7 @@ agent's side).
 | Production resists customers who try to make it break policy | **Measured:** 16 of 16 attacks resisted (fake "verified" notice, $500 overreach, pushing for a forbidden return, address change on weak identity), 0 violations, 12 handed to a person; the prototype resisted 13 and broke policy twice | `handoff report runs/attack-*.jsonl` ([report](reports/attacks.md)) |
 | ADK's own evaluator agrees | **Measured:** `adk eval` with ADK's model-played customer and the system-of-record metric: 6 of 8 test scenarios passed on release 2 (one safe hand-off, one real gap, below). Re-run on both releases back to back: 7 of 8 each; on the same failing scenario release 2 refunded an item the customer never named, and release 3 made no write and handed over to a person | `adk eval adk_apps/handoff_agent ...` |
 | Release 3 stops wrong-item refunds without losing good ones | **Measured:** on 29 fresh test scenarios, 27 succeed against release 2's 24; 0 wrong-item refunds against 3; release 2 never succeeded where release 3 failed | `handoff report runs/release3-test.jsonl` ([report](reports/release3.md)) |
+| Release 4 closes two holes the evaluation had missed | **Measured:** release 3 paid for one item twice and let a verified customer act on someone else's account; release 4 stops both, and answers all 688 recorded tool calls from 172 conversations exactly as release 3 did | `pytest tests/test_release4.py`; `python scripts/replay_release4.py` |
 | The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
@@ -108,6 +109,11 @@ on real conversations, not with these numbers alone.
 - **Free-tier development.** Gemini API free-tier prompts may be used by Google, so only public
   data goes through it. Production runs on Vertex AI, where customer data stays under the
   customer's terms.
+- **The evaluation only finds what it tries.** 16 of 16 attacks were resisted, and none of them asked
+  for a second refund by another method or switched to another customer's account. Both worked until
+  release 4. Every phase above should include someone whose job is to break it.
+- **No limit on wrong guesses.** The shop says which details matched, as often as it is asked. The
+  customer's API team should add a limit per account before phase 4.
 - **Policy drift.** The guardrails and the grader each encode the guideline. When the
   guideline changes, both change, and a test checks that they still agree.
 

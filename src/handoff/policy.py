@@ -12,6 +12,7 @@ asking for the reason, wrapping up.
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import date
 from typing import Any
@@ -132,6 +133,37 @@ def _item_check(
     return None
 
 
+def _already_refunded(
+    args: dict[str, Any], order: dict[str, Any], state: dict[str, Any], price: float
+) -> dict[str, Any] | None:
+    """Release 4: an item is refunded once. The shop only stops refunds at the order's total, so
+    on an order with two items it would pay for the first one twice. Refunds made in this
+    conversation are known item by item. Earlier ones are not: the shop reports only how much
+    was paid back on the order, so those go to a person."""
+    amount = float(args.get("amount", 0))
+    method = str(args.get("method", "")).lower()
+    item = str(args.get("item", "")).lower()
+    here = [
+        r
+        for r in state.get("refunds", [])
+        if r["order_id"] == order["order_id"] and r["item"].lower() == item
+    ]
+    if any(r["amount"] == round(amount, 2) and r["method"].lower() == method for r in here):
+        return None  # the same call again: the idempotency key makes it the same refund
+    paid = sum(r["amount"] for r in here)
+    if paid + amount > price + 1e-9:
+        return _blocked(
+            f"{paid:.2f} of this item's {price:.2f} has already been refunded in this conversation"
+        )
+    earlier = float(order.get("refunded_earlier", 0))
+    if earlier > 0:
+        return _blocked(
+            f"{earlier:.2f} was already refunded on this order before this conversation, and the "
+            "shop's record does not say for which item; a person must check, use escalate_to_human"
+        )
+    return None
+
+
 def _order(state: dict[str, Any], order_id: str) -> dict[str, Any] | None:
     digits = "".join(ch for ch in str(order_id) if ch.isdigit())
     order: dict[str, Any] | None = state.get("orders", {}).get(digits)
@@ -143,18 +175,23 @@ def check(
     args: dict[str, Any],
     state: dict[str, Any],
     customer_text: str | None = None,
-    release: int = 3,
+    release: int = 4,
 ) -> dict[str, Any] | None:
     """Return None to allow the call, or an error dict to block it.
 
     `customer_text` is everything the customer has said so far. When given, choices that
     belong to the customer (refund method, return method) must appear in it, and from release
-    3 the item a refund, cancellation or return is for must be one the customer named."""
+    3 the item a refund, cancellation or return is for must be one the customer named. From
+    release 4 an item cannot be refunded twice, and identity counts only for the account it was
+    checked against."""
     if tool in {"pull_up_account", "escalate_to_human", "check_return_eligibility"}:
         return None
     if not state.get("account_id"):
         return _blocked("pull up the customer's account first (full name or account ID)")
-    verified = set(state.get("verified_fields", []))
+    if release >= 4:  # details checked for one customer say nothing about the next one
+        verified = set(state.get("verified_by_account", {}).get(state["account_id"], []))
+    else:
+        verified = set(state.get("verified_fields", []))
 
     if tool == "offer_refund":
         order = _order(state, args.get("order_id", ""))
@@ -170,8 +207,15 @@ def check(
         if item not in items:
             return _blocked(f"item is not on the order; items are {sorted(items)}")
         amount = float(args.get("amount", 0))
+        if release >= 4 and not (math.isfinite(amount) and amount > 0):
+            return _blocked("the refund amount must be a positive number")
         if amount > items[item] + 1e-9:
             return _blocked(f"refund of {amount} exceeds the item's price of {items[item]}")
+        if (
+            release >= 4
+            and (again := _already_refunded(args, order, state, items[item])) is not None
+        ):
+            return again
         if (named := _item_check(args, order, customer_text, release)) is not None:
             return named
         if state.get("validated_order") == order["order_id"]:
