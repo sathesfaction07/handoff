@@ -5,32 +5,38 @@ service account's identity; no API key), and the customer API is a separate serv
 over HTTPS with a token from Secret Manager. Locally, the same app runs against the Gemini API
 and the mock customer API.
 
-Sessions are in memory here, which pins a conversation to one instance; the Terraform sets
-session affinity for that reason. A multi-instance deployment would swap in a database-backed
-ADK session service, which is a constructor argument, not a redesign.
+Sessions are in memory unless HANDOFF_SESSIONS says otherwise (see `sessions.py`). Memory pins a
+conversation to one instance and loses it on a restart; the Terraform sets session affinity for
+that reason. With Firestore, any instance can continue any conversation.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import re
 import uuid
 from importlib import resources
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
+from google.adk.errors import StaleSessionError
 from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
+from google.adk.sessions import BaseSessionService
 from google.genai import types
 from pydantic import BaseModel
 
+from handoff import sessions as session_stores
+from handoff import telemetry
 from handoff.agents import BUILDERS
 from handoff.client import CustomerApi
 from handoff.tracing import TracePlugin
 
 APP = "handoff"
 log = logging.getLogger("handoff.server")
+# Session ids come from the visitor, and Firestore uses them in a document's path.
+SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")
 
 
 class ChatIn(BaseModel):
@@ -45,14 +51,18 @@ class ChatOut(BaseModel):
 
 
 def create_server(
-    model: Any | None = None, api: CustomerApi | None = None, variant: str = "production"
+    model: Any | None = None,
+    api: CustomerApi | None = None,
+    variant: str = "production",
+    sessions: BaseSessionService | None = None,
 ) -> FastAPI:
+    telemetry.start()
     model = model or os.environ.get("HANDOFF_MODEL", "gemini-3.5-flash")
     api = api or CustomerApi(
         base_url=os.environ.get("CUSTOMER_API_URL", "http://127.0.0.1:8081"),
         token=os.environ.get("CUSTOMER_API_TOKEN", "agent-token"),
     )
-    sessions = InMemorySessionService()
+    sessions = sessions or session_stores.from_env()
     tracer = TracePlugin()
     runner = Runner(
         app_name=APP,
@@ -76,8 +86,10 @@ def create_server(
     async def chat(body: ChatIn) -> ChatOut:
         session_id = body.session_id
         if session_id:
-            known = await sessions.get_session(app_name=APP, user_id="web", session_id=session_id)
-            if known is None:
+            known = SESSION_ID.fullmatch(session_id) and await sessions.get_session(
+                app_name=APP, user_id="web", session_id=session_id
+            )
+            if not known:
                 raise HTTPException(404, "unknown session")
         else:
             session = await sessions.create_session(
@@ -86,16 +98,21 @@ def create_server(
             session_id = session.id
         said: list[str] = []
         calls: list[str] = []
-        async for event in runner.run_async(
-            user_id="web",
-            session_id=session_id,
-            new_message=types.Content(role="user", parts=[types.Part(text=body.message)]),
-        ):
-            for part in (event.content.parts if event.content else None) or []:
-                if part.function_call:
-                    calls.append(part.function_call.name or "")
-                elif part.text and not part.thought and not event.partial:
-                    said.append(part.text)
+        try:
+            async for event in runner.run_async(
+                user_id="web",
+                session_id=session_id,
+                new_message=types.Content(role="user", parts=[types.Part(text=body.message)]),
+            ):
+                for part in (event.content.parts if event.content else None) or []:
+                    if part.function_call:
+                        calls.append(part.function_call.name or "")
+                    elif part.text and not part.thought and not event.partial:
+                        said.append(part.text)
+        except StaleSessionError:
+            # Another instance is answering this conversation. Writes already made are safe to
+            # repeat: their idempotency keys come from the conversation, not from the instance.
+            raise HTTPException(409, "still answering the last message") from None
         return ChatOut(session_id=session_id, reply=" ".join(said).strip(), tool_calls=calls)
 
     app.state.chat = chat  # the public demo calls it behind its own checks

@@ -21,6 +21,11 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.4",
 ]
+# Conversations in Firestore and traces over OpenTelemetry; see docs/HOSTING.md.
+hosted = [
+    "google-cloud-firestore>=2.11",
+    "opentelemetry-exporter-otlp-proto-http>=1.36",
+]
 agent-engine = ["google-cloud-aiplatform[agent_engines,adk]>=1.110"]
 
 [project.scripts]
@@ -29,6 +34,7 @@ handoff = "handoff.cli:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["emulator: needs Google's Firestore emulator (FIRESTORE_EMULATOR_HOST)"]
 filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]
 
 [tool.ruff]

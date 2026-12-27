@@ -27,6 +27,30 @@ jobs:
       - name: The Agent Engine package completes every flow locally (no cloud calls)
         run: python scripts/deploy_agent_engine.py
 
+  firestore:
+    # The restart and crash tests on Google's Firestore emulator. No project, no key, no bill.
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_CLOUD_PROJECT: handoff-test
+      FIRESTORE_EMULATOR_HOST: localhost:8086
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start the emulator
+        run: |
+          docker run -d --name firestore -p 8086:8086 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
+            gcloud beta emulators firestore start --host-port=0.0.0.0:8086 --project=handoff-test
+          for i in $(seq 1 60); do curl --silent --fail localhost:8086 && break; sleep 2; done
+      - name: Install
+        run: pip install -e ".[dev,hosted]"
+      - name: Test on the emulator
+        run: pytest -q -m emulator -rs
+      - name: Emulator log on failure
+        if: failure()
+        run: docker logs firestore
+
   windows:
     runs-on: windows-latest
     steps:

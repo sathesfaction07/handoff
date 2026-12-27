@@ -76,7 +76,7 @@ resource "google_cloud_run_v2_service" "agent" {
   template {
     service_account = google_service_account.agent.email
     # Conversations live in instance memory (see src/handoff/server.py), so keep each on
-    # one instance until sessions move to a database.
+    # one instance until HANDOFF_SESSIONS names a shared store.
     session_affinity = true
     scaling {
       min_instance_count = 0

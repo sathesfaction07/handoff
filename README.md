@@ -299,9 +299,15 @@ as it happens. CI never has a key: every test runs on the oracle, so CI cannot s
 - The service accepts traffic only through an internal load balancer.
 - Instances are capped, which also caps model spend under load.
 
-Conversations are held in instance memory, so the service uses session affinity. Running
-several instances properly means swapping in a database-backed ADK session service, which is a
-constructor argument in `server.py`.
+Conversations are held in instance memory by default, so the service uses session affinity and a
+restart loses them. `HANDOFF_SESSIONS=firestore` keeps them in Firestore, where any instance can
+pick one up (`src/handoff/sessions.py`). The tests replace the server before every customer
+message, and stop it between a refund and its answer: the conversation finishes, and the refund
+happens once.
+
+`OTEL_EXPORTER_OTLP_ENDPOINT` sends traces to any OpenTelemetry service, with the conversation id
+on each model and tool call but without prompts, replies or tool arguments, which hold customers'
+details (`src/handoff/telemetry.py`). [Both can be tried without a card](docs/HOSTING.md#firestore-and-traces-without-a-card).
 
 **Or on Vertex AI Agent Engine** (`src/handoff/agent_engine.py`): Google's managed ADK runtime,
 with managed sessions that survive scaling. `scripts/deploy_agent_engine.py` builds the exact

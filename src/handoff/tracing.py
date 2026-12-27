@@ -21,6 +21,9 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.plugins.base_plugin import BasePlugin
 from google.adk.tools import BaseTool, ToolContext
+from opentelemetry import trace
+
+CONVERSATION = "handoff.conversation_id"  # on exported spans; see telemetry.py
 
 
 def _short(value: Any, limit: int = 400) -> Any:
@@ -61,6 +64,7 @@ class TracePlugin(BasePlugin):
     async def before_model_callback(
         self, *, callback_context: CallbackContext, llm_request: LlmRequest
     ) -> LlmResponse | None:
+        trace.get_current_span().set_attribute(CONVERSATION, self._cid(callback_context))
         await self.pacer.wait()
         self._model_start[self._cid(callback_context)] = time.perf_counter()
         return None
@@ -88,6 +92,7 @@ class TracePlugin(BasePlugin):
     async def before_tool_callback(
         self, *, tool: BaseTool, tool_args: dict[str, Any], tool_context: ToolContext
     ) -> dict[str, Any] | None:
+        trace.get_current_span().set_attribute(CONVERSATION, self._cid(tool_context))
         self._tool_start[f"{self._cid(tool_context)}:{tool.name}"] = time.perf_counter()
         return None
 
