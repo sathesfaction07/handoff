@@ -246,13 +246,16 @@ def create_demo(live_model: Any | None = None) -> FastAPI:
     code = os.environ.get("HANDOFF_LIVE_CODE", "").strip()
     live = None
     if len(code) >= 8 and (live_model or os.environ.get("GOOGLE_API_KEY")):
+        from google.adk.sessions import InMemorySessionService
+
         from handoff.server import create_server  # only now is the agent framework needed
 
         shop = CustomerApi(
             transport=httpx.ASGITransport(app=TenantRouter(lambda _: demo_shop())), backoff_s=0.0
         )
         model = live_model or os.environ.get("HANDOFF_MODEL", "gemini-3.5-flash-lite")
-        live = create_server(model, shop).state
+        # This shop is in memory, so its conversations are too: both must go together.
+        live = create_server(model, shop, sessions=InMemorySessionService()).state
     messages = Limit(int(os.environ.get("HANDOFF_LIVE_PER_DAY", LIVE_PER_DAY)), 24 * 3600)
     wrong_codes = Limit(20, 3600)
 

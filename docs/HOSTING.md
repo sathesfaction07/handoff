@@ -29,6 +29,8 @@ docker run --rm -p 8080:8080 -e HANDOFF_APP=handoff.demo:create_demo handoff
 | `PORT` | The port to listen on, 8080 by default. Hosts usually set it themselves |
 | `HANDOFF_LIVE_CODE` | Unlocks live chat for people who have this code. At least 8 characters. Leave it out to keep live chat off |
 | `GOOGLE_API_KEY` | Needed only for live chat. Set it as a secret on the host, never in a file here |
+| `HANDOFF_SESSIONS` | Where the production agent keeps conversations: `memory` (default), `sqlite:<path>` or `firestore`. The demo always uses memory |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Sends the agent's traces to an OpenTelemetry service, without what customers said |
 | `HANDOFF_LIVE_PER_DAY` | Most live messages in 24 hours, 40 by default. The count starts again when the app restarts, so the key's own free allowance is the real ceiling |
 
 ## Hosts that don't send a bill (checked 26 December 2026)
@@ -53,6 +55,35 @@ New > Web Service > Public Git Repository, with this repository's address. Then:
 | Advanced > Health Check Path | `/health` |
 
 Set up this way, Render doesn't follow new commits. After a change, choose Manual Deploy there.
+
+### Firestore and traces without a card
+
+This runs the agent on your own computer, with its conversations in a real Google Cloud database.
+It isn't a way to publish the agent: `/chat` has no access code, and Gemini's free service has
+[conditions](#why-live-chat-is-locked). **Status:** tested with SQLite; the Firestore tests run in this
+repository's automatic checks on Google's emulator. Not yet run against a real Firebase project.
+
+| Service | Needs | When the free allowance runs out |
+|:--|:--|:--|
+| Firestore on Firebase's [Spark plan](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) | A Google account. No card | It stops until the allowance resets |
+| [Grafana Cloud](https://grafana.com/pricing/), free plan, for traces | An account. No card | Its pricing page promises no charges |
+
+Stay on Spark. Linking a billing account to the project, or turning on Cloud Run or Pub/Sub in it,
+moves it to a plan that can send a bill.
+
+```bash
+pip install ".[hosted]"
+gcloud auth application-default login
+handoff serve-api --port 8081                 # the made-up shop, in its own terminal
+
+export HANDOFF_SESSIONS=firestore GOOGLE_CLOUD_PROJECT=your-firebase-project
+export GOOGLE_API_KEY=...                     # a free key from Google AI Studio
+export OTEL_EXPORTER_OTLP_ENDPOINT=... OTEL_EXPORTER_OTLP_HEADERS=...   # optional, from Grafana
+uvicorn --factory handoff.server:create_server --port 8080
+```
+
+Start a chat, stop the server, start it again and carry on in the same page. Stored conversations
+include everything the customer typed, PINs too, so use made-up customers only.
 
 ### Your own Google Cloud project
 
