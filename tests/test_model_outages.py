@@ -42,7 +42,7 @@ HELLO = (
         ]
     },
 )
-STALL = "stall"
+STALL, HANG_UP = "stall", "hang up"
 
 
 class Google:
@@ -57,8 +57,9 @@ class Google:
                 self.rfile.read(int(self.headers["Content-Length"]))
                 line = google.script[min(google.requests, len(google.script) - 1)]
                 google.requests += 1
-                if line == STALL:  # accepted, and never answered
-                    google.over.wait(20)
+                if line in (STALL, HANG_UP):  # accepted, and never answered
+                    if line == STALL:
+                        google.over.wait(20)
                     self.close_connection = True
                     return
                 code, body = line
@@ -106,7 +107,9 @@ def web(google, by_flow):
         yield client
 
 
-@pytest.mark.parametrize("trouble", [STALL, OVERLOADED, MINUTE], ids=["stall", "503", "429"])
+@pytest.mark.parametrize(
+    "trouble", [STALL, HANG_UP, OVERLOADED, MINUTE], ids=["stall", "hang up", "503", "429"]
+)
 def test_one_bad_moment_is_tried_again_and_the_customer_never_knows(google, web, trouble):
     google.says(trouble, HELLO)
     answer = web.post("/chat", json={"message": "hi"})
@@ -193,11 +196,28 @@ def test_resending_after_an_outage_does_not_refund_twice(by_flow, resent_in):
     assert [w.kind for w in store.writes] == ["refund"]
 
 
+@pytest.mark.parametrize(
+    ("module", "error"),
+    [
+        ("httpx", "ReadTimeout"),
+        ("httpx", "RemoteProtocolError"),
+        ("httpx2", "ReadTimeout"),
+        ("aiohttp", "ServerDisconnectedError"),
+        ("google.auth.exceptions", "TransportError"),
+    ],
+)
+def test_every_network_librarys_errors_count_as_an_outage(module, error):
+    """Which one the Gemini client uses depends on what is installed."""
+    library = pytest.importorskip(module)
+    assert models.is_outage(getattr(library, error)("gone"))
+    assert not models.is_outage(ValueError("a mistake of ours"))
+
+
 def test_only_a_gemini_model_given_by_name_gets_the_limits(by_flow):
     ready = OracleLlm(model="oracle", scenario=by_flow["reset_2fa"])
     assert models.with_limits(ready) is ready
     made = models.with_limits("gemini-3.5-flash")
-    assert made.model == "gemini-3.5-flash" and made.retry_options.attempts == models.ATTEMPTS
+    assert made.model == "gemini-3.5-flash"
     assert made.client_kwargs["http_options"].timeout == 15_000
 
 

@@ -4,15 +4,23 @@ Gemini sometimes accepts a request and never answers it, and the client library 
 unless told otherwise. So each call to the model has a time limit and is tried again, and
 `server.py` limits the whole reply as well. Trying again is safe: a call to the model only asks
 what to do next. Nothing has been done yet when it fails.
+
+The library can retry too, but which failures it retries depends on its version and on whether
+aiohttp is installed: google-genai 2.34 with aiohttp doesn't retry a timeout. So it is done here.
 """
 
 from __future__ import annotations
 
+import asyncio
 import importlib
+import random
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from google.adk.models import LLMRegistry
 from google.adk.models.google_llm import Gemini
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
 from google.genai import errors, types
 
 CALL_SECONDS = 15.0  # Google refuses a limit under 10
@@ -21,17 +29,49 @@ OUTAGE_CODES = frozenset({408, 429, 500, 502, 503, 504, 529})
 
 
 def _network_errors() -> tuple[type[Exception], ...]:
-    # The Gemini client uses httpx2 when it is installed. Its errors are not httpx's errors.
+    """The Gemini client uses whichever of these is installed, and each has its own errors."""
     found = []
-    for name in ("httpx", "httpx2"):
+    for module, name in (
+        ("httpx", "TransportError"),
+        ("httpx2", "TransportError"),
+        ("aiohttp", "ClientConnectionError"),
+        ("google.auth.exceptions", "TransportError"),
+    ):
         try:
-            found.append(importlib.import_module(name).TransportError)
+            found.append(getattr(importlib.import_module(module), name))
         except ImportError:
             continue
     return tuple(found)
 
 
 OUTAGES = (TimeoutError, *_network_errors())
+
+
+class _TriesAgain:
+    """Goes in front of a model class. An outage is tried again unless part of the answer has
+    already been passed on."""
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        for attempt in range(1, ATTEMPTS + 1):
+            # The model class edits the request it is given, so each try starts from the original.
+            request = llm_request.model_copy(
+                update={
+                    "contents": list(llm_request.contents),
+                    "config": llm_request.config.model_copy(),
+                }
+            )
+            answered = False
+            try:
+                async for response in super().generate_content_async(request, stream):  # type: ignore[misc]
+                    answered = True
+                    yield response
+                return
+            except Exception as error:
+                if answered or attempt == ATTEMPTS or not is_outage(error):
+                    raise
+            await asyncio.sleep(attempt * random.uniform(0.5, 1.0))
 
 
 def with_limits(model: Any) -> Any:
@@ -41,9 +81,12 @@ def with_limits(model: Any) -> Any:
     kind = LLMRegistry.resolve(model)
     if not issubclass(kind, Gemini):
         return model
-    return kind(
+
+    class Limited(_TriesAgain, kind):  # type: ignore[misc, valid-type]
+        pass
+
+    return Limited(
         model=model,
-        retry_options=types.HttpRetryOptions(attempts=ATTEMPTS, initial_delay=0.5, max_delay=5),
         client_kwargs={"http_options": types.HttpOptions(timeout=int(CALL_SECONDS * 1000))},
     )
 
