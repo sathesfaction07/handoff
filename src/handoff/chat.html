@@ -62,6 +62,10 @@
       const r = await fetch("chat", { method: "POST", headers: { "Content-Type": "application/json" },
                                        body: JSON.stringify({ message: text, session_id: session }) });
       const data = await r.json();
+      if (r.status === 503) {  // the model is busy: same conversation, message ready to resend
+        session = r.headers.get("X-Session-Id") || session;
+        add("agent", data.detail); input.value = text; return;
+      }
       if (!r.ok) throw new Error(data.detail || r.statusText);
       session = data.session_id;
       if (data.tool_calls.length) add("tools", "tools: " + data.tool_calls.join(" → "));
