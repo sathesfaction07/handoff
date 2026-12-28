@@ -15,7 +15,7 @@ import asyncio
 import importlib
 import random
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Any, ClassVar
 
 from google.adk.models import LLMRegistry
 from google.adk.models.google_llm import Gemini
@@ -25,6 +25,7 @@ from google.genai import errors, types
 
 CALL_SECONDS = 15.0  # Google refuses a limit under 10
 ATTEMPTS = 3
+PATIENT_SECONDS, PATIENT_ATTEMPTS, PATIENT_PAUSE = 60.0, 6, 8.0
 OUTAGE_CODES = frozenset({408, 429, 500, 502, 503, 504, 529})
 
 
@@ -51,10 +52,13 @@ class _TriesAgain:
     """Goes in front of a model class. An outage is tried again unless part of the answer has
     already been passed on."""
 
+    _patient: ClassVar[bool] = False
+
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
-        for attempt in range(1, ATTEMPTS + 1):
+        attempts, pause = (PATIENT_ATTEMPTS, PATIENT_PAUSE) if self._patient else (ATTEMPTS, 1.0)
+        for attempt in range(1, attempts + 1):
             # The model class edits the request it is given, so each try starts from the original.
             request = llm_request.model_copy(
                 update={
@@ -69,13 +73,18 @@ class _TriesAgain:
                     yield response
                 return
             except Exception as error:
-                if answered or attempt == ATTEMPTS or not is_outage(error):
+                if answered or attempt == attempts or not is_outage(error):
                     raise
-            await asyncio.sleep(attempt * random.uniform(0.5, 1.0))
+                if self._patient and is_daily_limit(error):
+                    raise
+            await asyncio.sleep(attempt * pause * random.uniform(0.5, 1.0))
 
 
-def with_limits(model: Any) -> Any:
-    """A model given by name, with the time limit and retries. Anything else is left alone."""
+def with_limits(model: Any, patient: bool = False) -> Any:
+    """A model given by name, with the time limit and retries. Anything else is left alone.
+
+    `patient` is for evaluations. Nobody is waiting for the reply, and giving up throws away a
+    conversation that has already used some of the day's free allowance."""
     if not isinstance(model, str):
         return model
     kind = LLMRegistry.resolve(model)
@@ -83,11 +92,13 @@ def with_limits(model: Any) -> Any:
         return model
 
     class Limited(_TriesAgain, kind):  # type: ignore[misc, valid-type]
-        pass
+        # Without ClassVar, pydantic would take this for a private field and leave the default.
+        _patient: ClassVar[bool] = patient
 
+    seconds = PATIENT_SECONDS if patient else CALL_SECONDS
     return Limited(
         model=model,
-        client_kwargs={"http_options": types.HttpOptions(timeout=int(CALL_SECONDS * 1000))},
+        client_kwargs={"http_options": types.HttpOptions(timeout=int(seconds * 1000))},
     )
 
 

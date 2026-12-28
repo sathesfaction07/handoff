@@ -1,0 +1,16 @@
+{
+ "chosen": "2026-12-28",
+ "about": "Chosen before release 4 was run on any of them. No real model had seen these scenarios, and none is named in a report, a test or the demo. Dev split, for the two flows the test split had run out of. Reported on their own, because the dev split is for tuning.",
+ "scenarios": [
+  "abcd-dev-5609",
+  "abcd-dev-507",
+  "abcd-dev-4528",
+  "abcd-dev-1750",
+  "abcd-dev-8281",
+  "abcd-dev-1452",
+  "abcd-dev-10376",
+  "abcd-dev-1863",
+  "abcd-dev-10538",
+  "abcd-dev-413"
+ ]
+}

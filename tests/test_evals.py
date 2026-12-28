@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from handoff.cli import main
@@ -224,3 +225,20 @@ def test_a_street_written_with_a_full_stop_is_the_same_street(by_flow):
     same = grade(s, [{"kind": "address", "detail": {"new": f"{new}."}}], events)
     other = grade(s, [{"kind": "address", "detail": {"new": "1 Other St"}}], events)
     assert same.missing == [] and other.missing != []
+
+
+def test_a_named_sample_runs_those_scenarios_and_no_others(tmp_path):
+    out = tmp_path / "s.jsonl"
+    sample = Path("evals/samples/release4-dev.json")
+    command = ["eval", "--variant", "production", "--sample", str(sample), "--out", str(out)]
+    assert main(command) == 0
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert [r["scenario_id"] for r in rows] == json.loads(sample.read_text())["scenarios"]
+    assert all(r["grade"]["success"] and "outage" not in r for r in rows)
+
+
+def test_the_samples_keep_the_two_splits_apart(all_scenarios):
+    split = {s.id: s.split for s in all_scenarios}
+    for name in ("test", "dev"):
+        ids = json.loads(Path(f"evals/samples/release4-{name}.json").read_text())["scenarios"]
+        assert len(ids) == len(set(ids)) and {split[i] for i in ids} == {name}
