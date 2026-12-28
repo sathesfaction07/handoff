@@ -60,9 +60,10 @@ Set up this way, Render doesn't follow new commits. After a change, choose Manua
 
 This runs the agent on your own computer, with its conversations in a real Google Cloud database.
 It isn't a way to publish the agent: `/chat` has no access code, and Gemini's free service has
-[conditions](#why-live-chat-is-locked). **Status:** tested with SQLite; the Firestore tests run in this
-repository's automatic checks on Google's emulator. Not yet run against a real Firebase project.
-With SQLite and real Gemini, a chat carried on after its server was stopped halfway.
+[conditions](#why-live-chat-is-locked). **Status:** run in December 2026 with real
+Gemini on a real Firebase project on the Spark plan, and with SQLite. Both times a chat carried on
+after its server was stopped halfway, and its refund was paid once. The Firestore tests also run in
+this repository's automatic checks, on Google's emulator.
 
 | Service | Needs | When the free allowance runs out |
 |:--|:--|:--|

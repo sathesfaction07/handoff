@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from handoff import models, server
+from handoff.cli import main
 from handoff.client import CustomerApi
 from handoff.evals.customers import RuleCustomer
 from handoff.evals.oracle import OracleLlm, plan
@@ -224,3 +225,16 @@ def test_only_a_gemini_model_given_by_name_gets_the_limits(by_flow):
 def test_the_chat_page_keeps_the_conversation_after_an_outage(web):
     page = web.get("/").text
     assert 'r.headers.get("X-Session-Id")' in page and "input.value = text" in page
+
+
+@pytest.mark.parametrize("trouble", [STALL, OVERLOADED, DAILY], ids=["stall", "503", "daily limit"])
+def test_an_outage_stops_an_evaluation_and_is_not_scored(google, monkeypatch, tmp_path, trouble):
+    """The agent did nothing wrong, so the conversation is run again later, not marked failed."""
+    monkeypatch.setattr(models, "PATIENT_SECONDS", 0.5)
+    monkeypatch.setattr(models, "PATIENT_PAUSE", 0.01)
+    google.says(trouble)
+    out = tmp_path / "run.jsonl"
+    command = ["eval", "--variant", "production", "--limit", "1", "--out", str(out), "--resume"]
+    assert main([*command, "--model", "gemini-3.5-flash"]) == 3
+    assert out.read_text() == ""
+    assert google.requests == (1 if trouble == DAILY else models.PATIENT_ATTEMPTS)

@@ -23,6 +23,7 @@ from handoff.client import CustomerApi
 from handoff.evals.customers import Customer
 from handoff.evals.grade import grade
 from handoff.evals.scenarios import Scenario
+from handoff.models import is_outage
 from handoff.store import Account, Order, Store, create_app
 from handoff.store.api import Faults
 from handoff.store.state import Item
@@ -92,7 +93,7 @@ async def run_conversation(
 
     transcript: list[dict[str, str]] = []
     message = customer.opening()
-    error = ""
+    error, outage = "", False
     turns = 0
     started = time.perf_counter()
     try:
@@ -112,7 +113,7 @@ async def run_conversation(
             if done:
                 break
     except Exception as exc:  # a crashed conversation is a result, not a harness failure
-        error = f"{type(exc).__name__}: {exc}"
+        error, outage = f"{type(exc).__name__}: {exc}", is_outage(exc)
     finally:
         await api.close()
         await runner.close()
@@ -132,6 +133,7 @@ async def run_conversation(
         "conversation_id": cid,
         "grade": asdict(g),
         "error": error,
+        "outage": outage,
         "turns": turns,
         "seconds": round(elapsed, 2),
         "model_calls": len(models),

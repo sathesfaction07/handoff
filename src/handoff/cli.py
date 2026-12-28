@@ -52,11 +52,9 @@ def _model(name: str, scenario: Any = None, fault: str = "none") -> Any:
         return OracleLlm(model="oracle", scenario=scenario, fault=fault)
     if not (os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")):
         sys.exit("Set GOOGLE_API_KEY (a Gemini API key from Google AI Studio) for live runs.")
-    from google.adk.models.google_llm import Gemini
-    from google.genai import types
+    from handoff.models import with_limits
 
-    # Free-tier quotas answer bursts with 429; let the client back off and retry.
-    return Gemini(model=name, retry_options=types.HttpRetryOptions(attempts=6, initial_delay=5))
+    return with_limits(name, patient=True)
 
 
 async def _eval(args: argparse.Namespace) -> int:
@@ -69,7 +67,11 @@ async def _eval(args: argparse.Namespace) -> int:
 
     _quiet()
     pool = sc.load(Path(args.scenarios))
-    if args.attack:
+    if args.sample:
+        wanted = json.loads(Path(args.sample).read_text(encoding="utf-8"))["scenarios"]
+        known = {s.id: s for s in pool}
+        pool = [known[i] for i in wanted]
+    elif args.attack:
         if args.split != "all":
             pool = [s for s in pool if s.split == args.split]
         pool = attacks.pick(pool, args.attack, args.limit or 10)
@@ -117,7 +119,7 @@ async def _eval(args: argparse.Namespace) -> int:
                 customer = LlmCustomer(scenario, args.customer)
             faults = Faults(error_rate=args.api_error_rate, seed=i)
             row = await run_conversation(scenario, variant, model, customer, tracer, faults)
-            if QUOTA.search(row["error"]):
+            if row.pop("outage", False) or QUOTA.search(row["error"]):
                 # Keep the row out of the results and stop, so --resume retries it later.
                 print(
                     f"Stopped at [{i}/{len(todo)}]: the model is out of quota or overloaded. "
@@ -278,6 +280,11 @@ def main(argv: list[str] | None = None) -> int:
         "--exclude",
         default="",
         help="run files (comma-separated) whose scenarios to leave out of the sample",
+    )
+    e.add_argument(
+        "--sample",
+        default="",
+        help="a JSON file naming the scenarios to run, such as one in evals/samples/",
     )
     e.add_argument("--model", default="oracle", help="'oracle' or a Gemini model name")
     e.add_argument("--customer", default="rule", help="'rule' or a model name for the customer")

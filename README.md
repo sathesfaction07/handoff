@@ -286,7 +286,19 @@ handoff report runs/final-test-flash-lite.jsonl --md reports/live.md
 ```
 
 `--resume` skips conversations already in the file, so a run that hits the daily quota picks
-up the next day. `handoff chat` lets you play the customer yourself and prints every tool call
+up the next day. An overloaded or silent model stops the run too, and isn't scored as the agent's
+mistake.
+
+**Release 4's sample is already fixed**, in [`evals/samples/`](evals/samples), so it can't be picked to
+suit the result: 28 test scenarios, and 10 from the dev split for the two flows where the test split has
+no unseen scenarios left. The two are reported apart.
+
+```bash
+handoff eval --variant production --model gemini-3.5-flash-lite --rpm 10 --resume \
+  --sample evals/samples/release4-test.json --out runs/release4-test.jsonl
+```
+
+`handoff chat` lets you play the customer yourself and prints every tool call
 as it happens. CI never has a key: every test runs on the oracle, so CI cannot spend money.
 
 ## Deployment
