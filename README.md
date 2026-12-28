@@ -309,6 +309,14 @@ happens once.
 on each model and tool call but without prompts, replies or tool arguments, which hold customers'
 details (`src/handoff/telemetry.py`). [Both can be tried without a card](docs/HOSTING.md#firestore-and-traces-without-a-card).
 
+Each call to the model has 15 seconds and three tries, and the whole reply has a minute
+(`src/handoff/models.py`). This came from the first chat through this server with real Gemini, on
+28 December 2026: the same one-word request took from 1.6 to more than 25 seconds, and the server,
+which set no limit, left the customer waiting. Now they are told to try again in a minute, or
+tomorrow if the free allowance is used up. That answer names the conversation, so they carry on
+where they were. If a refund was made just before the model went quiet, asking again doesn't pay
+it twice, in the same conversation or a new one.
+
 **Or on Vertex AI Agent Engine** (`src/handoff/agent_engine.py`): Google's managed ADK runtime,
 with managed sessions that survive scaling. `scripts/deploy_agent_engine.py` builds the exact
 app that would be deployed and first runs one conversation per support flow through it

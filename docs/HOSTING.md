@@ -62,6 +62,7 @@ This runs the agent on your own computer, with its conversations in a real Googl
 It isn't a way to publish the agent: `/chat` has no access code, and Gemini's free service has
 [conditions](#why-live-chat-is-locked). **Status:** tested with SQLite; the Firestore tests run in this
 repository's automatic checks on Google's emulator. Not yet run against a real Firebase project.
+With SQLite and real Gemini, a chat carried on after its server was stopped halfway.
 
 | Service | Needs | When the free allowance runs out |
 |:--|:--|:--|
@@ -84,6 +85,9 @@ uvicorn --factory handoff.server:create_server --port 8080
 
 Start a chat, stop the server, start it again and carry on in the same page. Stored conversations
 include everything the customer typed, PINs too, so use made-up customers only.
+
+Gemini's free allowance is counted per model, per project and per day. When it is used up, the chat
+says so and the server's log shows `429 (daily limit)`. `HANDOFF_MODEL` chooses another model.
 
 ### Your own Google Cloud project
 
