@@ -18,6 +18,8 @@ and could pay the same refund twice.
 - **What those conversations missed:** while I was building a page where anyone can try to break the
   rules, I found two ways past them. One paid for the same item twice. The other let someone prove who
   they were and then change another customer's account. Both are [closed](#release-4-two-holes-the-tests-had-missed).
+- **The latest version:** 23 of 28 new conversations went right. In one of the five failures it paid a
+  $94 refund that the shop's rules say must wait. That gap is [still open](reports/release4.md).
 - **Try it yourself:** [can you make this AI give away money?](https://handoff-demo-29w3.onrender.com) If nobody has visited for a
   while, the page takes about a minute to wake up.
 - **Why a forward deployed engineer:** someone had to learn this shop's rules and how its order system
@@ -120,13 +122,13 @@ has never served real customers. Every conversation here is simulated, with a mo
 | 29 of 32 ([report](reports/live.md)) and 16 of 16 attacks ([report](reports/attacks.md)) | Release 2 | `0e26fd0` |
 | 27 of 29 ([report](reports/release3.md)) | Release 3 | `7e81f38` |
 | The same answers to 688 recorded tool calls | Release 4 | `9a78fe3` |
-| Success rate with a real model | Release 4 | **Not measured yet** |
+| 23 of 28 ([report](reports/release4.md)) | Release 4 | `788d9a9` |
 
-These runs didn't record their commit. It was worked out afterwards from file dates and the project's
+The runs before release 4's didn't record their commit. It was worked out afterwards from file dates and the project's
 history: the agent, its rules, its tools and its API client did not change while the 29 of 32 and the
 attacks ran, and every release 3 conversation ran after that release's last fix. New runs record the
-commit by themselves. The conversations themselves aren't published, so the scores can't yet be
-recomputed from this repository alone.
+commit by themselves. Release 4's conversations are [published](reports/conversations), so its score can
+be checked from this repository alone. The earlier ones aren't.
 
 ### With Gemini as the agent
 
@@ -240,8 +242,18 @@ twice:
   conversations with simulated customers: releases 3 and 4 gave the same answer to every one
   (`scripts/replay_release4.py`). The seven production rows of the
   [harness validation](reports/harness-validation.md) come out the same.
-- **Not measured:** how release 4 does in new conversations with a real model, or whether a model can
-  be talked into either mistake. The rules now stop both, whatever the model does.
+- **Live, on 28 fresh test scenarios** ([report](reports/release4.md)): **23/28 = 82%** (64% to 92%), 0
+  conversations with a policy violation, and 9 of 10 on dev scenarios for the two flows with no unseen
+  test scenarios left. The new rules blocked nothing, and releases 3 and 4 answer all 151 tool calls
+  alike, so the lower score than release 3's 27/29 isn't their doing. The samples differ and the ranges
+  overlap.
+- **What failed:** two were clearly the agent's mistakes. It paid a guest $94 for an order that had
+  already shipped, by going through the refund agent when the cancellation rules said to wait. It also
+  guessed a username instead of using the one the customer gave. In two more, the agent did what the
+  customer asked, and the test data expected another item.
+- **Still open:** no guardrail stops that $94 refund.
+- **Not measured:** whether a real model can be talked into either of the two holes. The rules now stop
+  both, whatever the model does.
 - **Still open:** nobody counts wrong guesses. A caller can keep offering PINs until one matches. A
   limit per conversation would be easy to get round by starting another, so it belongs in the shop's
   own system.
@@ -289,8 +301,8 @@ handoff report runs/final-test-flash-lite.jsonl --md reports/live.md
 up the next day. An overloaded or silent model stops the run too, and isn't scored as the agent's
 mistake.
 
-**Release 4's sample is already fixed**, in [`evals/samples/`](evals/samples), so it can't be picked to
-suit the result: 28 test scenarios, and 10 from the dev split for the two flows where the test split has
+**Release 4's sample was fixed before its run**, in [`evals/samples/`](evals/samples), so that it couldn't
+be picked to suit the result: 28 test scenarios, and 10 from the dev split for the two flows where the test split has
 no unseen scenarios left. The two are reported apart.
 
 ```bash
