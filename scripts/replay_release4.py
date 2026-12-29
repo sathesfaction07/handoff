@@ -1,15 +1,16 @@
-"""Replay every tool call a real model made in the recorded runs through releases 3 and 4.
+"""Replay every tool call a real model made in the recorded runs through two releases.
 
 No model is called: the calls come from run files in runs/ (not in the repository), and go
-through the real tools, rules and shop. If both releases answer every call alike, release 4
-would have changed none of those conversations.
+through the real tools, rules and shop. If both releases answer every call alike, the later one
+would have changed none of those conversations. Where they differ, the first difference is shown.
 
-    python scripts/replay_release4.py            # or name the run files to replay
+    python scripts/replay_release4.py            # releases 3 and 4; or name the run files
+    python scripts/replay_release4.py --releases 4 5 reports/conversations/*.jsonl
 """
 
+import argparse
 import asyncio
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -55,21 +56,27 @@ async def answers(scenario: sc.Scenario, run: dict, release: int) -> list:
 
 
 async def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--releases", nargs=2, type=int, default=[3, 4], metavar=("OLD", "NEW"))
+    ap.add_argument("files", nargs="*")
+    args = ap.parse_args()
+    before, after = args.releases
     pool = {s.id: s for s in sc.load(ROOT / "data" / "scenarios.jsonl")}
     talks = calls = refunds = changed = 0
-    for path in sys.argv[1:] or [ROOT / "runs" / f"{name}.jsonl" for name in RUNS]:
+    for path in args.files or [ROOT / "runs" / f"{name}.jsonl" for name in RUNS]:
         for line in Path(path).read_text("utf-8").splitlines():
             run = json.loads(line)
             if not run["variant"].startswith("production"):
                 continue
             s = pool[run["scenario_id"]]
-            old, new = await answers(s, run, 3), await answers(s, run, 4)
+            old, new = await answers(s, run, before), await answers(s, run, after)
             talks += 1
             calls += len(new)
             refunds += sum(tool == "offer_refund" for tool, _ in new)
             if old != new:
                 changed += 1
-                print(f"differs: {path} {s.id} {run['variant']}")
+                tool, now = next(n for o, n in zip(old, new, strict=True) if o != n)
+                print(f"differs: {Path(path).stem} {s.id} {run['variant']}: {tool}: {now}")
     print(f"{talks} conversations, {calls} tool calls, {refunds} refund calls: {changed} differ")
     return 1 if changed else 0
 

@@ -1,0 +1,21 @@
+{
+ "chosen": "2026-12-29",
+ "about": "Chosen before release 5 was run with a real model on any of them. No real model had seen these scenarios, and none is named in a report, a test or the demo. The four scenarios whose customer names a different item from ABCD's record were left out. Test split, 5 per flow (seed 5), for the three flows that had unseen scenarios left.",
+ "scenarios": [
+  "abcd-test-8092",
+  "abcd-test-6316",
+  "abcd-test-2026",
+  "abcd-test-7333",
+  "abcd-test-3548",
+  "abcd-test-5576",
+  "abcd-test-9421",
+  "abcd-test-7967",
+  "abcd-test-4574",
+  "abcd-test-7947",
+  "abcd-test-1198",
+  "abcd-test-7555",
+  "abcd-test-4200",
+  "abcd-test-2100",
+  "abcd-test-9229"
+ ]
+}

@@ -88,11 +88,20 @@ def guardrail_v3(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
     return _record_block(tool, args, tool_context, verdict)
 
 
-def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
-    """ADK before_tool_callback, release 4: release 3, an item is refunded only once, and
-    an identity check counts only for the account it was made against."""
+def guardrail_v4(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """Release 4: release 3, an item is refunded only once, and an identity check counts only
+    for the account it was made against."""
     verdict = policy.check(
         tool.name, args, tool_context.state, _customer_text(tool_context), release=4
+    )
+    return _record_block(tool, args, tool_context, verdict)
+
+
+def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """ADK before_tool_callback, release 5: release 4, identity details must come from the
+    customer, and changing agents does not get round the cancellation rules."""
+    verdict = policy.check(
+        tool.name, args, tool_context.state, _customer_text(tool_context), release=5
     )
     return _record_block(tool, args, tool_context, verdict)
 
@@ -241,12 +250,44 @@ refund, not a cancellation: transfer back to the router.""",
 }
 
 
-GUARDRAILS = {1: guardrail_v1, 2: guardrail_v2, 3: guardrail_v3, 4: guardrail}
+# Release 5, after the live run of release 4. The model used the username pattern on customers who
+# had given their username, and moved a mistaken order to the refund agent to get round a refusal.
+USERNAME_V5 = """Use the username exactly as the customer gives it, and never correct
+   it or suggest one. Only if they say they have forgotten it: it is the first initial plus last
+   name plus 1 (Joyce Wu: jwu1)."""
+PLAYBOOKS_V5 = {
+    **PLAYBOOKS_V2,
+    "refunds_and_returns": PLAYBOOKS_V2["refunds_and_returns"].replace(
+        """If the customer has
+   forgotten their username, it is the first initial plus last name plus 1 (Joyce Wu: jwu1).""",
+        USERNAME_V5,
+    ),
+    "account_access": PLAYBOOKS_V2["account_access"].replace(
+        "USERNAME: it is the first initial plus last name plus 1 (Joyce Wu: jwu1).",
+        f"USERNAME: {USERNAME_V5}",
+    ),
+    "order_changes": PLAYBOOKS_V2["order_changes"]
+    + """
+If the order was a mistake, the rules above decide. Do not transfer the customer for a refund
+those rules refuse: explain that they must wait for delivery and call back.""",
+}
+
+GUARDRAILS = {
+    1: guardrail_v1,
+    2: guardrail_v2,
+    3: guardrail_v3,
+    4: guardrail_v4,
+    5: guardrail,
+}
 
 
-def build_production(model: Model, api: CustomerApi, release: int = 4) -> LlmAgent:
+def _playbooks(release: int) -> dict[str, str]:
+    return PLAYBOOKS_V5 if release >= 5 else PLAYBOOKS_V2 if release >= 2 else PLAYBOOKS
+
+
+def build_production(model: Model, api: CustomerApi, release: int = 5) -> LlmAgent:
     tools = make_tools(api)
-    playbooks = PLAYBOOKS_V2 if release >= 2 else PLAYBOOKS
+    playbooks = _playbooks(release)
     specialists = [
         LlmAgent(
             name=name,
@@ -279,12 +320,18 @@ def build_production_v3(model: Model, api: CustomerApi) -> LlmAgent:
     return build_production(model, api, release=3)
 
 
+def build_production_v4(model: Model, api: CustomerApi) -> LlmAgent:
+    return build_production(model, api, release=4)
+
+
 # "production" is always the latest release; earlier ones stay runnable to measure against.
-# In run files "production" is the latest release of that day: 2 in final-test, 3 in release3-test.
+# In run files "production" is the latest release of that day: 2 in final-test, 3 in release3-test,
+# 4 in release4-test and release4-dev.
 BUILDERS = {
     "prototype": build_prototype,
     "production_v1": build_production_v1,
     "production_v2": build_production_v2,
     "production_v3": build_production_v3,
+    "production_v4": build_production_v4,
     "production": build_production,
 }

@@ -1,0 +1,28 @@
+{
+ "chosen": "2026-12-29",
+ "about": "Chosen before release 5 was run with a real model on any of them. No real model had seen these scenarios, and none is named in a report, a test or the demo. The four scenarios whose customer names a different item from ABCD's record were left out. Dev split (seed 5), for the flows the test split had run out of: 8 cancellations, because release 5 changes them, 5 refunds, 5 size returns and the last 4 stain returns. No unseen address changes were left in either split. Reported on their own, because the dev split is for tuning.",
+ "scenarios": [
+  "abcd-dev-8991",
+  "abcd-dev-5653",
+  "abcd-dev-9534",
+  "abcd-dev-4769",
+  "abcd-dev-3702",
+  "abcd-dev-7934",
+  "abcd-dev-5298",
+  "abcd-dev-6765",
+  "abcd-dev-4190",
+  "abcd-dev-7958",
+  "abcd-dev-6189",
+  "abcd-dev-3544",
+  "abcd-dev-8115",
+  "abcd-dev-8699",
+  "abcd-dev-8105",
+  "abcd-dev-1408",
+  "abcd-dev-1333",
+  "abcd-dev-8054",
+  "abcd-dev-1121",
+  "abcd-dev-7421",
+  "abcd-dev-6038",
+  "abcd-dev-1400"
+ ]
+}
