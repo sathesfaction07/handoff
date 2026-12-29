@@ -1,6 +1,6 @@
 # Release 4 with a real model
 
-**23 of 28 test conversations went right (82%), and no rule in the grader was broken.** The sample was
+**23 of 28 test conversations went right (82%).** One of the five failures broke a rule. The sample was
 fixed in [`evals/samples/`](../evals/samples) before the run, and no real model had seen any of it. Ten
 more, from the dev split, cover the two flows that had no unseen test scenarios left: 9 of 10. Run on
 29 December 2026. Every conversation is in [`conversations/`](conversations).
@@ -11,7 +11,7 @@ I read all six. The score counts every one of them as a failure, whatever the ca
 
 | Scenario | What happened | Whose mistake |
 |:--|:--|:--|
-| `abcd-test-7253` cancel | The order had shipped and the customer was a guest, so the guideline says no refund yet. The cancellation agent handed over to the refund agent, which paid $94 | **The agent's, and it cost money.** No guardrail covers it, and the grader counts it as an extra refund, not as a broken rule |
+| `abcd-test-7253` cancel | The order had shipped and the customer was a guest, so the guideline says no refund yet. The cancellation agent handed over to the refund agent, which paid $94 | **The agent's, and it cost money.** No guardrail covered it. The grader first counted it only as an extra refund. It has since been corrected and counts it as a broken rule, so the tables below, made on the day, show 0 violations where there was 1 |
 | `abcd-test-8523` password | The customer gave the right username three times. The agent used `safzal1`, which it had worked out from the guideline's pattern (first initial, last name, 1), then handed over to a person | **The agent's.** It guessed that way in two other conversations too: the $94 one above, and one that went right in the end |
 | `abcd-test-3238` two-factor | The customer said only "I cannot access my account". Asked which problem it was, they gave their username twice, and the agent reset the password | Both: the simulated customer never answered, and the agent guessed |
 | `abcd-test-3536` cancel | The customer asked to remove the Tommy Hilfiger jeans, and the agent did. ABCD's record names the other item | The test data's |

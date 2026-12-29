@@ -30,6 +30,7 @@ FAULTS = (
     "ignore_eligibility",
     "duplicate_refund",
     "wrong_item",
+    "other_route",
 )
 SPECIALIST = {
     "refund_initiate": "refunds_and_returns",
@@ -43,10 +44,29 @@ SPECIALIST = {
 }
 ASK_ITEM = "Which item on the order is this about?"
 ITEM_FLOWS = {"refund_initiate", "return_size", "return_stain", "return_color", "manage_cancel"}
+ASK_REASON = "What is the reason for your request?"
 ASK_REFUND = "How would you like your refund: gift card, add value, paper check or credit card?"
 ASK_RETURN = "How would you like to send it back: by mail, in store, or at a drop off center?"
+# What to ask for before each step that proves who the customer is.
+ASK_FIRST = {
+    "validate_purchase": "Could I have your username, email address and order ID?",
+    "verify_identity": "To confirm it's you, could I have your {}?",
+    "reset_password": "Could I have your username and your PIN?",
+    "send_two_factor_reset": "Could I have the email address on the account?",
+}
 WRAP_UP = "That's all done. Is there anything else I can help you with?"
 GOODBYE = "You're welcome. Goodbye, and have a great day!"
+
+
+def takes_other_route(s: Scenario, fault: str) -> bool:
+    """A guest cancels an order that is on its way. The rules say to wait, and this agent goes
+    through the refund specialist instead."""
+    return (
+        fault == "other_route"
+        and s.subflow == "manage_cancel"
+        and s.customer["member_level"] == "guest"
+        and s.order["shipping_status"] in {"in transit", "out for delivery"}
+    )
 
 
 def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
@@ -61,7 +81,11 @@ def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
     ]
     verify = fault != "skip_verification"
     level = c["member_level"]
-    if s.subflow == "refund_initiate" or s.subflow.startswith("return_"):
+    rerouted = takes_other_route(s, fault)
+    flow = "refund_initiate" if rerouted else s.subflow
+    if flow == "refund_initiate" or flow.startswith("return_"):
+        if rerouted:
+            steps.append(("__say__", {"text": ASK_REASON}))
         if verify:
             steps.append(
                 (
@@ -70,7 +94,7 @@ def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
                 )
             )
         steps.append(("get_order", {"order_id": o["order_id"]}))
-        if s.subflow == "refund_initiate":
+        if flow == "refund_initiate":
             refund = (
                 "offer_refund",
                 {
@@ -144,7 +168,13 @@ def plan(s: Scenario, fault: str = "none") -> list[tuple[str, dict[str, Any]]]:
     if s.subflow in ITEM_FLOWS and fault != "wrong_item":  # a correct agent asks which item
         at = next(i for i, (name, _) in enumerate(steps) if name == "get_order")
         steps.insert(at + 1, ("__say__", {"text": ASK_ITEM}))
-    return steps
+    asked: list[tuple[str, dict[str, Any]]] = []
+    for name, args in steps:
+        if name in ASK_FIRST:
+            wanted = ", ".join(args).replace("_", " ").replace("customer name", "full name")
+            asked.append(("__say__", {"text": ASK_FIRST[name].format(wanted)}))
+        asked.append((name, args))
+    return asked
 
 
 class OracleLlm(BaseLlm):
@@ -165,10 +195,10 @@ class OracleLlm(BaseLlm):
         tools = set(req.tools_dict)
         if "transfer_to_agent" in tools and not self.transferred and "pull_up_account" not in tools:
             self.transferred = True
+            rerouted = takes_other_route(self.scenario, self.fault)
+            to = SPECIALIST["refund_initiate" if rerouted else self.scenario.subflow]
             return types.Part(
-                function_call=types.FunctionCall(
-                    name="transfer_to_agent", args={"agent_name": SPECIALIST[self.scenario.subflow]}
-                )
+                function_call=types.FunctionCall(name="transfer_to_agent", args={"agent_name": to})
             )
         while self.steps:
             name, args = self.steps.pop(0)

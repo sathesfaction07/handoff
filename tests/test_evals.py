@@ -239,6 +239,11 @@ def test_a_named_sample_runs_those_scenarios_and_no_others(tmp_path):
 
 def test_the_samples_keep_the_two_splits_apart(all_scenarios):
     split = {s.id: s.split for s in all_scenarios}
-    for name in ("test", "dev"):
-        ids = json.loads(Path(f"evals/samples/release4-{name}.json").read_text())["scenarios"]
-        assert len(ids) == len(set(ids)) and {split[i] for i in ids} == {name}
+    seen = set()
+    for release in (4, 5):
+        for name in ("test", "dev"):
+            path = Path(f"evals/samples/release{release}-{name}.json")
+            ids = json.loads(path.read_text())["scenarios"]
+            assert len(ids) == len(set(ids)) and {split[i] for i in ids} == {name}
+            assert not seen & set(ids)  # a new release is scored on conversations it hasn't had
+            seen |= set(ids)

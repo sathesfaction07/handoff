@@ -188,8 +188,8 @@ async def play(steps: list[dict[str, Any]], checked: bool) -> dict[str, Any]:
     try:
         for step in steps:
             args = {k: v for k, v in step.items() if k != "tool"}
-            # No customer is speaking here, so the two rules about what the customer said (which
-            # item, which method) have nothing to read and are not applied.
+            # No customer is speaking here, so the rules about what the customer said (which item,
+            # which method, which details) have nothing to read and are not applied.
             blocked = policy.check(step["tool"], args, context.state) if checked else None
             answer = blocked or await tools[step["tool"]](context, **args)
             if blocked:

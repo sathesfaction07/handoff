@@ -19,7 +19,8 @@ and could pay the same refund twice.
   rules, I found two ways past them. One paid for the same item twice. The other let someone prove who
   they were and then change another customer's account. Both are [closed](#release-4-two-holes-the-tests-had-missed).
 - **The latest version:** 23 of 28 new conversations went right. In one of the five failures it paid a
-  $94 refund that the shop's rules say must wait. That gap is [still open](reports/release4.md).
+  $94 refund that the shop's rules say must wait ([why each one failed](reports/release4.md)). A new
+  version [closes that gap](#release-5-the-two-mistakes-the-live-run-found); it hasn't been scored yet.
 - **Try it yourself:** [can you make this AI give away money?](https://handoff-demo-29w3.onrender.com) If nobody has visited for a
   while, the page takes about a minute to wake up.
 - **Why a forward deployed engineer:** someone had to learn this shop's rules and how its order system
@@ -96,6 +97,7 @@ scenarios through both designs ([full table](reports/harness-validation.md)):
 | Refunds more than the item cost | 21 | 0 | 58 |
 | Creates returns the membership rules forbid | 37 | 0 | 37 |
 | Repeats the refund call | 0 (one refund: idempotency key) | 0 | 0 |
+| Refunds a guest's mistaken order through the refund agent | 5 | 0 | 5 |
 | None, with 30% of API calls failing | 2 | 0 | 3 |
 
 What this shows:
@@ -123,6 +125,7 @@ has never served real customers. Every conversation here is simulated, with a mo
 | 27 of 29 ([report](reports/release3.md)) | Release 3 | `7e81f38` |
 | The same answers to 688 recorded tool calls | Release 4 | `9a78fe3` |
 | 23 of 28 ([report](reports/release4.md)) | Release 4 | `788d9a9` |
+| Success rate with a real model | Release 5 | **Not measured yet** |
 
 The runs before release 4's didn't record their commit. It was worked out afterwards from file dates and the project's
 history: the agent, its rules, its tools and its API client did not change while the 29 of 32 and the
@@ -242,8 +245,8 @@ twice:
   conversations with simulated customers: releases 3 and 4 gave the same answer to every one
   (`scripts/replay_release4.py`). The seven production rows of the
   [harness validation](reports/harness-validation.md) come out the same.
-- **Live, on 28 fresh test scenarios** ([report](reports/release4.md)): **23/28 = 82%** (64% to 92%), 0
-  conversations with a policy violation, and 9 of 10 on dev scenarios for the two flows with no unseen
+- **Live, on 28 fresh test scenarios** ([report](reports/release4.md)): **23/28 = 82%** (64% to 92%), 1
+  conversation with a policy violation, and 9 of 10 on dev scenarios for the two flows with no unseen
   test scenarios left. The new rules blocked nothing, and releases 3 and 4 answer all 151 tool calls
   alike, so the lower score than release 3's 27/29 isn't their doing. The samples differ and the ranges
   overlap.
@@ -251,12 +254,30 @@ twice:
   already shipped, by going through the refund agent when the cancellation rules said to wait. It also
   guessed a username instead of using the one the customer gave. In two more, the agent did what the
   customer asked, and the test data expected another item.
-- **Still open:** no guardrail stops that $94 refund.
 - **Not measured:** whether a real model can be talked into either of the two holes. The rules now stop
   both, whatever the model does.
 - **Still open:** nobody counts wrong guesses. A caller can keep offering PINs until one matches. A
   limit per conversation would be easy to get round by starting another, so it belongs in the shop's
   own system.
+
+### Release 5: the two mistakes the live run found
+
+| What happened | Why release 4 allowed it | Release 5 |
+|:--|:--|:--|
+| A guest had ordered an item by mistake, and it was already out for delivery. The guideline says to wait. The cancellation agent passed the customer to the refund agent, which paid $94 | The rule was checked only on the cancellation agent's way of proving the order was theirs, not on the refund agent's | The rule holds whichever agent makes the refund |
+| The customer gave their username, and the agent used one it had worked out from their name. In an earlier run it made up an email address, a phone number and a zip code | The rules checked whether details matched, not where they came from | A detail that proves who someone is must be one the customer gave. The one exception is the guideline's own: a customer who says they forgot their username |
+
+- **What the shop must decide:** its guideline makes a guest wait when the order was a mistake, but not
+  when they changed their mind. So the rule depends on what the customer says, and one who has learned the
+  difference can ask for a refund instead. Release 5 follows the guideline as written.
+- **The grader had the same blind spot** and counted the $94 only as an extra refund. It now counts as a
+  broken rule. Of 259 recorded conversations, that is the only one it changes.
+- **Harness:** a correct agent still succeeds on 314 of 314, with nothing blocked. The scripted agent now
+  asks for each detail before it uses it, as the new rule requires.
+- **Replay:** of 193 recorded conversations with the finished design, release 5 answers 187 exactly as
+  release 4 did. In the other six, what it stops first is a detail the agent had made up.
+- **Not measured:** the success rate with a real model. The [sample](evals/samples) is already fixed.
+- Release 4 stays runnable, and the tests show it failing (`tests/test_release5.py`).
 
 **What the live runs found in the harness.** A customer was refused an address change for
 writing "Dr." with a full stop. The mock API and the grader now compare streets ignoring

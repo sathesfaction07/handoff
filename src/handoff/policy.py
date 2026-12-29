@@ -164,6 +164,61 @@ def _already_refunded(
     return None
 
 
+# Details that prove who the customer is, so they must come from the customer. The account ID and
+# the name are left out: looking the account up shows them to the model.
+PROOF = ("username", "email", "pin_number", "security_answer", "phone", "zip_code", "order_id")
+PROOF_TOOLS = {"verify_identity", "validate_purchase", "reset_password", "send_two_factor_reset"}
+_FORGOT = r"forg[eo]t\w*|lost|no idea|(?:don.?t|do not|can.?t|cannot) (?:know|have|remember|recall)"
+_NEAR = r"(?:(?!password)[^.!?,]){0,25}"
+FORGOT_USERNAME = re.compile(
+    rf"\b(?:{_FORGOT})\b{_NEAR}\buser ?name|\buser ?name\b{_NEAR}\b(?:{_FORGOT})\b"
+)
+# How customers say that the order itself was a mistake, which makes it a cancellation.
+MISTAKEN_ORDER = re.compile(
+    r"\bcancel|\bmistake|\baccident|\bremove|\btwice\b|\bwrong (?:item|order|quantity|amount)\b"
+    r"|\bdid ?n.?t (?:mean|intend) to|\btake\b.{0,30}\boff\b"
+)
+ON_ITS_WAY = {"in transit", "out for delivery"}
+
+
+def _plain(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+
+def _not_given(args: dict[str, Any], customer_text: str) -> dict[str, Any] | None:
+    """Release 5: a detail that proves who someone is must be one the customer gave. A model
+    asked for an email address will otherwise sometimes make one up."""
+    said = _plain(customer_text)
+    for name in PROOF:
+        value = _plain(args.get(name) or "")
+        if not value or value in said:
+            continue
+        # The guideline has the agent work a forgotten username out from the customer's name.
+        if name == "username" and FORGOT_USERNAME.search(customer_text.lower()):
+            continue
+        label = name.replace("_", " ")
+        return _blocked(
+            f"the customer has not given this {label}; ask for their {label} and use exactly "
+            "what they say"
+        )
+    return None
+
+
+def _must_wait(
+    order: dict[str, Any], state: dict[str, Any], customer_text: str
+) -> dict[str, Any] | None:
+    """Release 5: the cancellation rule for guests holds whichever agent makes the refund. An
+    ordinary refund, where the customer changed their mind, has no such rule in the guideline, so
+    what the customer said decides which one this is. Once the item has arrived there is nothing
+    left to wait for."""
+    if order["shipping_status"] not in ON_ITS_WAY:
+        return None
+    outcome = cancel_outcome(order["shipping_status"], state.get("member_level", ""))
+    if outcome["action"] == "deny" and MISTAKEN_ORDER.search(customer_text.lower()):
+        return _blocked(outcome["reason"])
+    return None
+
+
 def _order(state: dict[str, Any], order_id: str) -> dict[str, Any] | None:
     digits = "".join(ch for ch in str(order_id) if ch.isdigit())
     order: dict[str, Any] | None = state.get("orders", {}).get(digits)
@@ -175,7 +230,7 @@ def check(
     args: dict[str, Any],
     state: dict[str, Any],
     customer_text: str | None = None,
-    release: int = 4,
+    release: int = 5,
 ) -> dict[str, Any] | None:
     """Return None to allow the call, or an error dict to block it.
 
@@ -183,7 +238,8 @@ def check(
     belong to the customer (refund method, return method) must appear in it, and from release
     3 the item a refund, cancellation or return is for must be one the customer named. From
     release 4 an item cannot be refunded twice, and identity counts only for the account it was
-    checked against."""
+    checked against. From release 5 the details that prove who someone is must be ones the customer
+    gave, and a guest who ordered by mistake waits for delivery whichever agent they talk to."""
     if tool in {"pull_up_account", "escalate_to_human", "check_return_eligibility"}:
         return None
     if not state.get("account_id"):
@@ -192,6 +248,9 @@ def check(
         verified = set(state.get("verified_by_account", {}).get(state["account_id"], []))
     else:
         verified = set(state.get("verified_fields", []))
+
+    if release >= 5 and customer_text is not None and tool in PROOF_TOOLS:
+        return _not_given(args, customer_text)
 
     if tool == "offer_refund":
         order = _order(state, args.get("order_id", ""))
@@ -218,6 +277,12 @@ def check(
             return again
         if (named := _item_check(args, order, customer_text, release)) is not None:
             return named
+        if (
+            release >= 5
+            and customer_text is not None
+            and (wait := _must_wait(order, state, customer_text)) is not None
+        ):
+            return wait
         if state.get("validated_order") == order["order_id"]:
             if customer_text is not None and not customer_chose(method, customer_text):
                 return _blocked(

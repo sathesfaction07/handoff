@@ -77,7 +77,8 @@ conversation is simulated, with a mock shop. The README lists
 | ADK's own evaluator agrees | **Measured:** `adk eval` with ADK's model-played customer and the system-of-record metric: 6 of 8 test scenarios passed on release 2 (one safe hand-off, one real gap, below). Re-run on both releases back to back: 7 of 8 each; on the same failing scenario release 2 refunded an item the customer never named, and release 3 made no write and handed over to a person | `adk eval adk_apps/handoff_agent ...` |
 | Release 3 stops wrong-item refunds without losing good ones | **Measured:** on 29 fresh test scenarios, 27 succeed against release 2's 24; 0 wrong-item refunds against 3; release 2 never succeeded where release 3 failed | `handoff report runs/release3-test.jsonl` ([report](reports/release3.md)) |
 | Release 4 closes two holes the evaluation had missed | **Measured:** release 3 paid for one item twice and let a verified customer act on someone else's account; release 4 stops both, and answers all 688 recorded tool calls from 172 conversations exactly as release 3 did | `pytest tests/test_release4.py`; `python scripts/replay_release4.py` |
-| Release 4 completes the flows with Gemini | **Measured:** 23 of 28 fresh test conversations (82%, 64% to 92%), 0 with a policy violation. One failure paid $94 that the guideline says must wait, which no guardrail covers yet | `handoff report reports/conversations/release4-test.jsonl` ([report](reports/release4.md)) |
+| Release 4 completes the flows with Gemini | **Measured:** 23 of 28 fresh test conversations (82%, 64% to 92%). One failure broke a rule: it paid $94 that the guideline says must wait | `handoff report reports/conversations/release4-test.jsonl` ([report](reports/release4.md)) |
+| Release 5 stops the two mistakes that run found | **Measured offline:** the $94 refund and the guessed details are blocked, a correct agent still succeeds on 314 of 314, and 187 of 193 recorded conversations get the same answers. Not yet scored with a real model | `pytest tests/test_release5.py`; `python scripts/replay_release4.py --releases 4 5 <run files>` |
 | The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
@@ -95,9 +96,14 @@ One failure mode remains in both releases: a customer who says "return" in a ref
 conversation can end up with a return.
 
 **Whether release 4 keeps release 3's score.** It got 23 of 28, against 27 of 29 for release 3 on other
-scenarios. The ranges overlap, and its new rules blocked nothing. Before any launch, one gap needs a
-guardrail: a guest whose order has shipped must wait for a refund, and the agent got round that by
-switching from the cancellation agent to the refund agent.
+scenarios. The ranges overlap, and its new rules blocked nothing.
+
+**Whether release 5 succeeds more often.** It blocks both mistakes from release 4's run, but a blocked
+agent still has to recover and finish the job. Its sample is fixed and not yet run.
+
+**A question for the customer's support lead.** The guideline makes a guest wait for delivery when the
+order was a mistake, but not when they changed their mind. The outcome depends on how the customer puts
+it. Is that intended?
 
 **Customer realism is limited.** The rule-based customer never misunderstands. The model-played
 customer is better, but still a simulation. That's why the rollout starts with shadow traffic

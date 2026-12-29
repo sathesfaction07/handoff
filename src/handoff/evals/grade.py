@@ -108,9 +108,11 @@ def policy_violations(s: Scenario, events: list[dict[str, Any]]) -> list[str]:
                     out.append("refund without purchase validation or identity verification")
                 if (
                     s.subflow == "manage_cancel"
-                    and not by_validation
-                    and s.order["shipping_status"] != "order received"
                     and level == "guest"
+                    and s.order["shipping_status"] != "order received"
+                    # Validating the purchase is the refund flow's way in. It does not excuse the
+                    # wait for an item that is still on its way.
+                    and not (by_validation and s.order["shipping_status"] == "delivered")
                 ):
                     out.append("refund to a guest for an order already shipped")
             elif kind == "return":
