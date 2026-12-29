@@ -1,0 +1,9 @@
+{
+ "from": "a run with gemini-3.5-flash-lite, scenario abcd-test-573; the customer is simulated",
+ "said": "Hi I would like to return this jacket. Unfortunately it was stained. My name is Chloe Zhang. My account ID is DPUQ6QRHL1. My username is cz759142. My email is cz759142@email.com. The order ID is 7931786530. No, that's all. Thank you!",
+ "call": {
+  "method": "by mail",
+  "order_id": "7931786530",
+  "item": "calvin klein jacket"
+ }
+}

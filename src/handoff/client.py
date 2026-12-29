@@ -4,9 +4,10 @@ Three production details live here rather than in the tools:
 
 * Every call carries the conversation id, so a write in the system of record can be traced
   back to the conversation (and the model turn) that made it.
-* Writes carry an idempotency key derived from the conversation and the exact request. A
-  retry after a timeout cannot refund twice, and neither can a model that repeats the same
-  tool call, which models do.
+* Writes carry an idempotency key derived from the conversation and the request. A retry
+  after a timeout cannot refund twice, and neither can a model that repeats the same tool call,
+  which models do. The tools write each request in one fixed way first (see `tools.py`), so
+  that "Blue Jeans" and "blue jeans" are the same request here.
 * 503s and connection errors are retried with backoff; 4xx answers are returned to the model
   as data, because "that item is not on the order" is information it can act on.
 """

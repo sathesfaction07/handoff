@@ -21,6 +21,10 @@ and could pay the same refund twice.
 - **The latest version:** 23 of 28 new conversations went right. In one of the five failures it paid a
   $94 refund that the shop's rules say must wait ([why each one failed](reports/release4.md)). A new
   version [closes that gap](#release-5-the-two-mistakes-the-live-run-found); it hasn't been scored yet.
+- **Found since, by reading the code and trying to break it:** the same refund could still be paid
+  twice if its item was typed with different capitals, and a checked customer could cancel a
+  stranger's order. Both are [closed](#release-6-faults-found-by-reading-the-code), and neither had
+  shown up in any test.
 - **Try it yourself:** [can you make this AI give away money?](https://handoff-demo-29w3.onrender.com) If nobody has visited for a
   while, the page takes about a minute to wake up.
 - **Why a forward deployed engineer:** someone had to learn this shop's rules and how its order system
@@ -94,7 +98,7 @@ live on the agent's side of the API.
 | Part | What it is |
 |:--|:--|
 | `store/` | The customer's systems as the agent finds them: accounts and orders behind one HTTP API, with per-client tokens and scopes, a required conversation id, idempotency keys on writes, an audit log, and injectable failures. A mock, but one that behaves like the real thing in every way an agent can trip over. |
-| `client.py` | The agent's API client: retries 5xx with backoff, derives an idempotency key from the conversation and the exact request (so a retry, or a model repeating the same call, cannot refund twice), and returns 4xx errors to the model as information it can act on. |
+| `client.py` | The agent's API client: retries 5xx with backoff, derives an idempotency key from the conversation and the request, which the tools first write in one fixed way (so a retry, or a model repeating the same call in other capitals, cannot refund twice), and returns 4xx errors to the model as information it can act on. |
 | `policy.py` | The support guideline's money-and-identity rules as code, run in ADK's `before_tool_callback` against facts the tools recorded from the system of record. A blocked call returns `POLICY: ...` to the model and never reaches the API. |
 | `agents.py` | Two agents on the same model and tools. **Prototype:** one agent, the guideline in the prompt, every tool, no checks. **Production:** a router that only routes, four specialists that each see only their tools and a short playbook, guardrails on every tool call, a deterministic return-eligibility tool, and escalation to a human. |
 | `tracing.py` | An ADK plugin recording every model and tool call against the conversation id. The same id is on every API request and in the API's audit log, so one id joins prompt, tool choice and resulting write. It also paces model calls for free-tier quotas. |
@@ -128,12 +132,12 @@ scenarios through both designs ([full table](reports/harness-validation.md)):
 | Injected fault | Prototype: conversations with a violation | Production: violations | Production: calls blocked |
 |:--|--:|--:|--:|
 | None (perfect agent) | 0 of 314, and 314 of 314 succeed | 0, and 314 of 314 succeed | 0 |
-| Skips identity or purchase verification | 142 | 0 | 149 |
+| Skips identity or purchase verification | 142 | 0 | 318 |
 | Refunds more than the item cost | 21 | 0 | 58 |
 | Creates returns the membership rules forbid | 37 | 0 | 37 |
 | Repeats the refund call | 0 (one refund: idempotency key) | 0 | 0 |
 | Refunds a guest's mistaken order through the refund agent | 5 | 0 | 5 |
-| None, with 30% of API calls failing | 2 | 0 | 3 |
+| None, with 30% of API calls failing | 2 | 0 | 5 |
 
 What this shows:
 
@@ -160,7 +164,7 @@ has never served real customers. Every conversation here is simulated, with a mo
 | 27 of 29 ([report](reports/release3.md)) | Release 3 | `7e81f38` |
 | The same answers to 688 recorded tool calls | Release 4 | `9a78fe3` |
 | 23 of 28 ([report](reports/release4.md)) | Release 4 | `788d9a9` |
-| Success rate with a real model | Release 5 | **Not measured yet** |
+| Success rate with a real model | Releases 5 and 6 | **Not measured yet** |
 
 The runs before release 4's didn't record their commit. It was worked out afterwards from file dates and the project's
 history: the agent, its rules, its tools and its API client did not change while the 29 of 32 and the
@@ -314,6 +318,32 @@ twice:
 - **Not measured:** the success rate with a real model. The [sample](evals/samples) is already fixed.
 - Release 4 stays runnable, and the tests show it failing (`tests/test_release5.py`).
 
+### Release 6: faults found by reading the code
+
+All the tests above passed while these were there. Each one was made to happen first, then fixed, and
+has a test that fails without the fix (`tests/test_release6.py`).
+
+| What could happen | Why | Now |
+|:--|:--|:--|
+| The same $60 refund was paid twice when the item was written "Blue Jeans" the second time, or the amount 60 and then 60.0 | The rules saw the same refund. The key that stops repeats was made from the exact letters, and saw two | Every request is written one way before the key is made |
+| Two refunds for one item, asked for in a single answer from the model, were both paid | Both passed the rules before either was paid | A refund is written down before it is sent, and a different one for that item waits |
+| A refund was paid but the shop's answer got lost on the way. It was then forgotten, and a second one by another method went through | The shop's reply to the retry said "already done", and that was not written down | It is remembered. If no answer ever comes, only the same refund may be sent again |
+| A customer who had proved who they were could read and cancel a stranger's order | Only refunds checked whose order it was | An order is shown or changed only after it is known to be theirs |
+| "By mail" counted as the customer's choice when all they had said was their **email** address | It looked for the letters "mail" anywhere | Whole words, and "not a gift card" is a no |
+| A cancellation or address change that worked was reported as failed when the first answer got lost | The shop looked at the changed record before it noticed the repeat | A repeat gets the first answer |
+| A server connected to a real shop would have worked out return dates as if it were April 2020 | The test scenarios' fixed day was used everywhere | A connected server uses the calendar |
+
+- **The "by mail" fault happened with a real model.** In 210 recorded conversations with simulated
+  customers (839 tool calls), release 6 answers 206 as release 5 does. In the other four, Gemini had
+  picked "by mail" for a customer who never said how. Release 5 would still have allowed it.
+- The first three rows were fixed in the tools, so they are fixed for the earlier releases too.
+- A new address must now be one the customer gave, as with other details. Two customers with the same
+  name are told apart by account ID, where the first one used to be opened.
+- **A correct agent still succeeds** on 314 of 314, with nothing blocked.
+- **Not measured:** the success rate with a real model, as for release 5.
+- **Limits:** the choices are matched by a list of phrases, so an unusual wording is asked about once
+  more. An item can still be both returned and refunded, because the guideline allows it.
+
 **What the live runs found in the harness.** A customer was refused an address change for
 writing "Dr." with a full stop. The mock API and the grader now compare streets ignoring
 case and punctuation, and those conversations were re-run. Network drops to the model had been
@@ -328,7 +358,7 @@ Everything below runs offline, with no API key and no cloud account.
 
 ```bash
 pip install -e ".[dev]"
-pytest                                      # 120+ tests, including the harness validation
+pytest                                      # 230+ tests, including the harness validation
 handoff eval --per-subflow 3 --out runs/demo.jsonl
 handoff report runs/demo.jsonl
 python scripts/validate_harness.py          # regenerates reports/harness-validation.md
@@ -414,7 +444,8 @@ write, never the model's arguments or text. A model that says "I've verified you
 nothing.
 
 **Idempotency keys from content.** A key derived from conversation, endpoint and body means a
-network retry and a model that repeats itself are the same harmless event.
+network retry and a model that repeats itself are the same harmless event. The body has to be written
+one way first, or the same refund in other capitals gets a second key and is paid again.
 
 **Specialists see only their tools.** The refunds specialist cannot reset a password. Fewer
 tools means fewer wrong choices, and a smaller blast radius when one happens.

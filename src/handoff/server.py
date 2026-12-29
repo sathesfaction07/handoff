@@ -30,7 +30,7 @@ from google.adk.errors import StaleSessionError
 from google.adk.runners import Runner
 from google.adk.sessions import BaseSessionService
 from google.genai import types
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from handoff import models, telemetry
 from handoff import sessions as session_stores
@@ -48,7 +48,7 @@ CLOSED = "Sorry, I can't answer any more messages today. Please try again tomorr
 
 
 class ChatIn(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
     session_id: str = ""
 
 
@@ -71,7 +71,7 @@ def create_server(
         token=os.environ.get("CUSTOMER_API_TOKEN", "agent-token"),
     )
     sessions = sessions or session_stores.from_env()
-    tracer = TracePlugin()
+    tracer = TracePlugin(remember=False)
     runner = Runner(
         app_name=APP,
         agent=BUILDERS[variant](model, api),

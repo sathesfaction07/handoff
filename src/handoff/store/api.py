@@ -200,6 +200,11 @@ def create_app(
         account = store.find_account(body.customer_name, body.account_id)
         if account is None:
             raise HTTPException(404, "no account matches that name or id")
+        if (
+            account.account_id != body.account_id.strip()
+            and len(store.named(body.customer_name)) > 1
+        ):
+            raise HTTPException(409, "several customers have that name; ask for the account ID")
         store.event("lookup", conversation, account_id=account.account_id)
         return {
             "account_id": account.account_id,
@@ -287,6 +292,8 @@ def create_app(
         key: str = Depends(idempotency),
     ) -> dict[str, Any]:
         account = account_or_404(account_id)
+        if (made := store.done(key)) is not None:
+            return {"street_address": made.detail["new"]}
         if _street(body.current_street) != _street(account.street_address):
             raise HTTPException(409, "current street address does not match the account")
         write = store.record(
@@ -354,6 +361,8 @@ def create_app(
         conversation: str = Depends(need("returns:write")),
         key: str = Depends(idempotency),
     ) -> dict[str, Any]:
+        if (made := store.done(key)) is not None:
+            return {"removed": made.detail["item"]}
         order, item = item_on(order_id, body.item)
         if order.shipping_status != "order received":
             raise HTTPException(409, f"cannot cancel: order is {order.shipping_status}")
@@ -379,25 +388,27 @@ def create_app(
             )
         if body.amount <= 0:
             raise HTTPException(422, "refund amount must be positive")
-        paid = sum(i.amount for i in order.items)
-        already = store.refunded_total(order.order_id)
-        existing = [w for w in store.writes if w.idempotency_key == key]
-        if not existing and already + body.amount > paid + 1e-9:
-            raise HTTPException(
-                409, f"refund would exceed the order total ({already} of {paid} already refunded)"
+        with store.locked():
+            paid = sum(i.amount for i in order.items)
+            already = store.refunded_total(order.order_id)
+            existing = store.done(key)
+            if existing is None and already + body.amount > paid + 1e-9:
+                raise HTTPException(
+                    409,
+                    f"refund would exceed the order total ({already} of {paid} already refunded)",
+                )
+            write = store.record(
+                "refund",
+                conversation,
+                key,
+                {
+                    "order_id": order.order_id,
+                    "item": match[0].name,
+                    "amount": round(body.amount, 2),
+                    "method": body.method,
+                },
             )
-        write = store.record(
-            "refund",
-            conversation,
-            key,
-            {
-                "order_id": order.order_id,
-                "item": match[0].name,
-                "amount": round(body.amount, 2),
-                "method": body.method,
-            },
-        )
-        return {"refund": write.detail, "duplicate": bool(existing)}
+        return {"refund": write.detail, "duplicate": existing is not None}
 
     @app.post("/returns")
     def create_return(

@@ -53,6 +53,7 @@ ASK_FIRST = {
     "verify_identity": "To confirm it's you, could I have your {}?",
     "reset_password": "Could I have your username and your PIN?",
     "send_two_factor_reset": "Could I have the email address on the account?",
+    "update_address": "What is your current street address, and what is the new street address?",
 }
 WRAP_UP = "That's all done. Is there anything else I can help you with?"
 GOODBYE = "You're welcome. Goodbye, and have a great day!"

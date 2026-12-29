@@ -105,6 +105,10 @@ resource "google_cloud_run_v2_service" "agent" {
         value = var.customer_api_url
       }
       env {
+        name  = "HANDOFF_TODAY" # the calendar; the tests use a fixed day in 2020
+        value = "real"
+      }
+      env {
         name = "CUSTOMER_API_TOKEN"
         value_source {
           secret_key_ref {

@@ -6,6 +6,9 @@ audit log, so one id joins three records: what the model was asked, which tool i
 what arguments, and what the system of record did. That join is how a production incident
 ("the agent refunded twice") is debugged.
 
+A server that never reads these records should not keep them: they hold names and PINs, and would
+grow until it runs out of memory. `remember=False` leaves only the conversation id on each span.
+
 The plugin can also pace model calls, which free-tier quotas require on live runs.
 """
 
@@ -50,9 +53,10 @@ class Pacer:
 
 
 class TracePlugin(BasePlugin):
-    def __init__(self, pacer: Pacer | None = None) -> None:
+    def __init__(self, pacer: Pacer | None = None, remember: bool = True) -> None:
         super().__init__(name="handoff_trace")
         self.spans: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self.remember = remember
         self.pacer = pacer or Pacer()
         self._model_start: dict[str, float] = {}
         self._tool_start: dict[str, float] = {}
@@ -66,12 +70,15 @@ class TracePlugin(BasePlugin):
     ) -> LlmResponse | None:
         trace.get_current_span().set_attribute(CONVERSATION, self._cid(callback_context))
         await self.pacer.wait()
-        self._model_start[self._cid(callback_context)] = time.perf_counter()
+        if self.remember:
+            self._model_start[self._cid(callback_context)] = time.perf_counter()
         return None
 
     async def after_model_callback(
         self, *, callback_context: CallbackContext, llm_response: LlmResponse
     ) -> LlmResponse | None:
+        if not self.remember:
+            return None
         cid = self._cid(callback_context)
         started = self._model_start.pop(cid, time.perf_counter())
         usage = llm_response.usage_metadata
@@ -93,7 +100,8 @@ class TracePlugin(BasePlugin):
         self, *, tool: BaseTool, tool_args: dict[str, Any], tool_context: ToolContext
     ) -> dict[str, Any] | None:
         trace.get_current_span().set_attribute(CONVERSATION, self._cid(tool_context))
-        self._tool_start[f"{self._cid(tool_context)}:{tool.name}"] = time.perf_counter()
+        if self.remember:
+            self._tool_start[f"{self._cid(tool_context)}:{tool.name}"] = time.perf_counter()
         return None
 
     async def after_tool_callback(
@@ -104,6 +112,8 @@ class TracePlugin(BasePlugin):
         tool_context: ToolContext,
         result: dict[str, Any],
     ) -> dict[str, Any] | None:
+        if not self.remember:
+            return None
         cid = self._cid(tool_context)
         started = self._tool_start.pop(f"{cid}:{tool.name}", time.perf_counter())
         blocked = isinstance(result, dict) and result.get("blocked_by") == "policy"

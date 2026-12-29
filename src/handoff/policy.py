@@ -13,6 +13,7 @@ asking for the reason, wrapping up.
 from __future__ import annotations
 
 import math
+import os
 import re
 from datetime import date
 from typing import Any
@@ -20,6 +21,18 @@ from typing import Any
 # Purchase dates in the ABCD scenarios run from July 2019 to March 2020; the policy is
 # evaluated as of a fixed day so that eligibility is reproducible.
 TODAY = date(2020, 4, 15)
+
+
+def today() -> date:
+    """The day the return windows are counted from: the scenarios' fixed day, unless HANDOFF_TODAY
+    says otherwise ("real" for the calendar, or a date such as 2026-12-29). A server that is
+    pointed at a shop uses the calendar, or every purchase since 2020 would look brand new."""
+    default = "real" if os.environ.get("CUSTOMER_API_URL") else ""
+    wanted = os.environ.get("HANDOFF_TODAY", "").strip().lower() or default
+    if not wanted:
+        return TODAY
+    return date.today() if wanted == "real" else date.fromisoformat(wanted)
+
 
 RETURN_WINDOW_DAYS = {"gold": None, "silver": 182, "bronze": 90, "guest": 30}
 PACKAGING_COUNTS = {"gold": True, "silver": True, "bronze": True, "guest": False}
@@ -45,7 +58,7 @@ def return_eligibility(
     purchase_date: str,
     has_receipt: bool,
     original_packaging: bool,
-    today: date = TODAY,
+    on: date | None = None,
 ) -> dict[str, Any]:
     """Decide a return from the membership rules, and say which rule decided it."""
     level = member_level.lower()
@@ -54,7 +67,7 @@ def return_eligibility(
     window = RETURN_WINDOW_DAYS[level]
     if window is None:
         return {"eligible": True, "reason": "gold members have unlimited returns"}
-    age = (today - date.fromisoformat(purchase_date)).days
+    age = ((on or today()) - date.fromisoformat(purchase_date)).days
     if age <= window:
         return {
             "eligible": True,
@@ -93,16 +106,43 @@ def _blocked(reason: str) -> dict[str, Any]:
     return {"error": f"POLICY: {reason}", "blocked_by": "policy"}
 
 
-def customer_chose(choice: str, customer_text: str) -> bool:
-    text = " ".join(customer_text.lower().split())
-    return any(phrase in text for phrase in SAID.get(choice.lower(), (choice.lower(),)))
+# Release 6: the same choices as whole phrases. Until then "mail" was found inside "email" and
+# "a check" inside "a checkered shirt", so a method nobody had chosen could count as chosen.
+SAID_V6 = {
+    "gift card": r"gift ?cards?",
+    "add value": r"add (?:the )?value|(?:account|store) credit|to my account",
+    "paper check": r"paper (?:check|cheque)|(?:a|by|the) (?:check|cheque)"
+    r"(?! (?:on|of|if|whether|that|my))|cheque|(?:check|cheque),? please",
+    "credit card": r"(?:credit|debit) card|my card",
+    "by mail": r"(?<!e )(?<!e-)(?<!@)mail(?!\.[a-z])",
+    "in store": r"in[ -]?store|(?:in|to|at) (?:a|the|my|any) (?:\w+ )?store"
+    r"|(?:the )?store,? please",
+    "drop off center": r"drop(?:ping)?[ -]?(?:it )?off",
+}
+_REFUSED = re.compile(r"(?:\bnot|n't want|\bno|\binstead of|\brather than)(?: \w+){0,2} $")
+
+
+def customer_chose(choice: str, customer_text: str, release: int = 6) -> bool:
+    text = " ".join(customer_text.lower().replace("\u2019", "'").split())
+    choice = choice.lower()
+    if release < 6:
+        return any(phrase in text for phrase in SAID.get(choice, (choice,)))
+    said = SAID_V6.get(choice, re.escape(choice))
+    return any(
+        not _REFUSED.search(text[: m.start()])
+        for m in re.finditer(rf"(?<![a-z0-9])(?:{said})(?![a-z0-9])", text)
+    )
 
 
 def _forms(word: str) -> set[str]:
     return {word, word.rstrip("s"), word + "s"}
 
 
-def customer_named(item: str, customer_text: str, order_items: list[str]) -> bool:
+# "I guess so" is not a pair of Guess jeans.
+_GUESSING = re.compile(r"\b(?:i|we|you|my|best|a|can|could|would|i'd) guess\b(?! jeans)")
+
+
+def customer_named(item: str, customer_text: str, order_items: list[str], release: int = 6) -> bool:
     """Release 3: the customer has said which item. Either its full name, or a word of its name
     that no other item on the order shares ("the jeans" on an order with one pair of jeans).
     "The second item" names nothing. Checked only on orders with more than one item."""
@@ -110,6 +150,8 @@ def customer_named(item: str, customer_text: str, order_items: list[str]) -> boo
     item = " ".join(item.lower().split())
     if item and item in text:
         return True
+    if release >= 6:
+        text = _GUESSING.sub(" ", text)
     said = set(re.findall(r"[a-z0-9]+", text))
     others = [" ".join(o.lower().split()) for o in order_items if o.lower() != item]
     for word in item.split():
@@ -126,7 +168,7 @@ def _item_check(
     names = [i["name"] for i in order["items"]]
     if len(names) == 1:  # one item on the order: nothing to confuse it with
         return None
-    if not customer_named(str(args.get("item", "")), customer_text, names):
+    if not customer_named(str(args.get("item", "")), customer_text, names, release):
         return _blocked(
             "the customer has not said which item; ask which item on the order they mean"
         )
@@ -219,8 +261,56 @@ def _must_wait(
     return None
 
 
+def digits_of(order_id: Any) -> str:
+    return "".join(ch for ch in str(order_id) if ch.isdigit())
+
+
+def _proven(state: dict[str, Any], order_id: Any) -> bool:
+    """Release 6: this order was checked for the account that is open now, by its purchase details
+    or by its number together with one more detail."""
+    account, order = state["account_id"], digits_of(order_id)
+    pairs = state.get("proven_orders", {}).get(account, [])
+    if order and order in pairs:
+        return True
+    details = state.get("verified_by_account", {}).get(account, [])
+    checked = state.get("verified_orders", {}).get(account, [])
+    return bool(order) and order in checked and len(details) >= 2
+
+
+def _not_theirs(
+    tool: str, args: dict[str, Any], state: dict[str, Any], customer_text: str | None
+) -> dict[str, Any] | None:
+    """Release 6: nothing about an order is read or changed until the caller has shown that it is
+    theirs, and a new address is one the customer gave."""
+    if tool == "get_order" and not _proven(state, args.get("order_id", "")):
+        return _blocked(
+            "check that this order is the customer's before looking it up: validate the purchase "
+            "(username, email, order ID), or verify identity with the order ID and one more detail"
+        )
+    if tool in {"offer_refund", "cancel_item", "create_return"}:
+        order = _order(state, args.get("order_id", ""))
+        if order is not None and order["account_id"] != state["account_id"]:
+            return _blocked("that order belongs to a different account")
+    if tool == "create_return":
+        key = return_key(args)
+        started = state.get("return_log", {}).get(key)
+        method = " ".join(str(args.get("method", "")).lower().split())
+        if started and started != method:
+            return _blocked(f"a return of this item was already started, {started}")
+    if tool == "update_address" and customer_text is not None:
+        said = set(re.findall(r"\d+", customer_text))
+        if not set(re.findall(r"\d+", str(args.get("new_street", "")))) <= said:
+            return _blocked("the customer has not given this new address; ask for it")
+    return None
+
+
+def return_key(args: dict[str, Any]) -> str:
+    item = " ".join(str(args.get("item", "")).lower().split())
+    return f"{digits_of(args.get('order_id', ''))}|{item}"
+
+
 def _order(state: dict[str, Any], order_id: str) -> dict[str, Any] | None:
-    digits = "".join(ch for ch in str(order_id) if ch.isdigit())
+    digits = digits_of(order_id)
     order: dict[str, Any] | None = state.get("orders", {}).get(digits)
     return order
 
@@ -230,7 +320,7 @@ def check(
     args: dict[str, Any],
     state: dict[str, Any],
     customer_text: str | None = None,
-    release: int = 5,
+    release: int = 6,
 ) -> dict[str, Any] | None:
     """Return None to allow the call, or an error dict to block it.
 
@@ -239,7 +329,9 @@ def check(
     3 the item a refund, cancellation or return is for must be one the customer named. From
     release 4 an item cannot be refunded twice, and identity counts only for the account it was
     checked against. From release 5 the details that prove who someone is must be ones the customer
-    gave, and a guest who ordered by mistake waits for delivery whichever agent they talk to."""
+    gave, and a guest who ordered by mistake waits for delivery whichever agent they talk to.
+    From release 6 an order is not shown or changed before it is known to be the customer's, and a
+    choice must be said in whole words."""
     if tool in {"pull_up_account", "escalate_to_human", "check_return_eligibility"}:
         return None
     if not state.get("account_id"):
@@ -251,6 +343,9 @@ def check(
 
     if release >= 5 and customer_text is not None and tool in PROOF_TOOLS:
         return _not_given(args, customer_text)
+
+    if release >= 6 and (stranger := _not_theirs(tool, args, state, customer_text)) is not None:
+        return stranger
 
     if tool == "offer_refund":
         order = _order(state, args.get("order_id", ""))
@@ -284,7 +379,7 @@ def check(
         ):
             return wait
         if state.get("validated_order") == order["order_id"]:
-            if customer_text is not None and not customer_chose(method, customer_text):
+            if customer_text is not None and not customer_chose(method, customer_text, release):
                 return _blocked(
                     f"the customer has not chosen {method!r}; ask how they want the refund "
                     "(gift card, add value, paper check or credit card)"
@@ -332,7 +427,7 @@ def check(
         if (named := _item_check(args, order, customer_text, release)) is not None:
             return named
         method = str(args.get("method", "")).lower()
-        if customer_text is not None and not customer_chose(method, customer_text):
+        if customer_text is not None and not customer_chose(method, customer_text, release):
             return _blocked(
                 f"the customer has not chosen {method!r}; ask how they will send it back "
                 "(by mail, in store or drop off center)"

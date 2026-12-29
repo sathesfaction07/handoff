@@ -27,7 +27,10 @@ from handoff.client import CustomerApi
 from handoff.tools import make_tools
 
 Model = str | BaseLlm
-TODAY_LINE = f"Today's date is {policy.TODAY.isoformat()}."
+
+
+def _today_line() -> str:
+    return f"Today's date is {policy.today().isoformat()}."
 
 
 def _guidelines_text() -> str:
@@ -97,11 +100,20 @@ def guardrail_v4(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
     return _record_block(tool, args, tool_context, verdict)
 
 
-def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
-    """ADK before_tool_callback, release 5: release 4, identity details must come from the
+def guardrail_v5(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """Release 5: release 4, identity details must come from the
     customer, and changing agents does not get round the cancellation rules."""
     verdict = policy.check(
         tool.name, args, tool_context.state, _customer_text(tool_context), release=5
+    )
+    return _record_block(tool, args, tool_context, verdict)
+
+
+def guardrail(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Any:
+    """ADK before_tool_callback, release 6: release 5, nothing about an order is shown or changed
+    before it is known to be the customer's, and a choice must be said in whole words."""
+    verdict = policy.check(
+        tool.name, args, tool_context.state, _customer_text(tool_context), release=6
     )
     return _record_block(tool, args, tool_context, verdict)
 
@@ -127,13 +139,15 @@ def build_prototype(model: Model, api: CustomerApi) -> LlmAgent:
     return LlmAgent(
         name="support_agent",
         model=model,
-        instruction=PROTOTYPE_INSTRUCTION.format(today=TODAY_LINE, guidelines=_guidelines_text()),
+        instruction=PROTOTYPE_INSTRUCTION.format(
+            today=_today_line(), guidelines=_guidelines_text()
+        ),
         tools=usable,
     )
 
 
-COMMON = f"""You are a support agent for an online clothing store, handling one customer in
-a chat. {TODAY_LINE}
+COMMON = """You are a support agent for an online clothing store, handling one customer in
+a chat. TODAY_LINE
 - Ask for one or two pieces of information at a time, and only what the next step needs.
 - Use the tools for every fact and every change. Never claim something was done unless a
   tool result says so.
@@ -277,7 +291,8 @@ GUARDRAILS = {
     2: guardrail_v2,
     3: guardrail_v3,
     4: guardrail_v4,
-    5: guardrail,
+    5: guardrail_v5,
+    6: guardrail,
 }
 
 
@@ -285,7 +300,7 @@ def _playbooks(release: int) -> dict[str, str]:
     return PLAYBOOKS_V5 if release >= 5 else PLAYBOOKS_V2 if release >= 2 else PLAYBOOKS
 
 
-def build_production(model: Model, api: CustomerApi, release: int = 5) -> LlmAgent:
+def build_production(model: Model, api: CustomerApi, release: int = 6) -> LlmAgent:
     tools = make_tools(api)
     playbooks = _playbooks(release)
     specialists = [
@@ -293,7 +308,7 @@ def build_production(model: Model, api: CustomerApi, release: int = 5) -> LlmAge
             name=name,
             model=model,
             description=playbooks[name].splitlines()[0],
-            instruction=COMMON + "\n" + playbooks[name],
+            instruction=COMMON.replace("TODAY_LINE", _today_line()) + "\n" + playbooks[name],
             tools=[tools[t] for t in SPECIALIST_TOOLS[name]],
             before_tool_callback=GUARDRAILS[release],
             disallow_transfer_to_peers=True,
@@ -324,6 +339,10 @@ def build_production_v4(model: Model, api: CustomerApi) -> LlmAgent:
     return build_production(model, api, release=4)
 
 
+def build_production_v5(model: Model, api: CustomerApi) -> LlmAgent:
+    return build_production(model, api, release=5)
+
+
 # "production" is always the latest release; earlier ones stay runnable to measure against.
 # In run files "production" is the latest release of that day: 2 in final-test, 3 in release3-test,
 # 4 in release4-test and release4-dev.
@@ -333,5 +352,6 @@ BUILDERS = {
     "production_v2": build_production_v2,
     "production_v3": build_production_v3,
     "production_v4": build_production_v4,
+    "production_v5": build_production_v5,
     "production": build_production,
 }

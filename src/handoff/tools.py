@@ -20,6 +20,36 @@ def _conversation(ctx: ToolContext) -> str:
     return str(ctx.state.get("conversation_id", "unknown"))
 
 
+def _add_order(ctx: ToolContext, name: str, account_id: str, order_id: str) -> None:
+    known = dict(ctx.state.get(name, {}))
+    known[account_id] = sorted({*known.get(account_id, []), policy.digits_of(order_id)})
+    ctx.state[name] = known
+
+
+def _tidy(text: str) -> str:
+    return " ".join(str(text).lower().split())
+
+
+def _same_words(order_id: str, item: str) -> dict[str, Any]:
+    """One way of writing an order and an item. The key that stops a repeated request from being
+    carried out twice is made from the request, so "Blue Jeans" and "blue jeans" must
+    not make two."""
+    return {"order_id": policy.digits_of(order_id), "item": _tidy(item)}
+
+
+def _another_refund(started: dict[str, Any], key: str, wanted: dict[str, Any]) -> str:
+    """Is a different refund for this item under way, or did one get no answer?"""
+    for other, refund in started.items():
+        same_item = all(refund[k] == wanted[k] for k in ("order_id", "item"))
+        if other != key and same_item and refund["status"] == "no answer":
+            return (
+                f"a refund of {refund['amount']:.2f} by {refund['method']} for this item was sent "
+                "and the shop has not answered, so it may have been paid. Repeat exactly that "
+                "one, or use escalate_to_human"
+            )
+    return ""
+
+
 def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
     """Build the tool functions bound to one API client. Returns name -> function."""
 
@@ -79,6 +109,8 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
             checked = set(by_account.get(account_id_on_file, [])) | set(result.body["matched"])
             by_account[account_id_on_file] = sorted(checked)
             tool_context.state["verified_by_account"] = by_account
+            if "order_id" in result.body["matched"]:
+                _add_order(tool_context, "verified_orders", account_id_on_file, order_id)
         return result.for_model()
 
     async def validate_purchase(
@@ -95,7 +127,8 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
         if result.ok and result.body.get("valid"):
             if result.body.get("account_id") != tool_context.state.get("account_id"):
                 return {"valid": False, "reason": "the order is not on the account pulled up"}
-            tool_context.state["validated_order"] = "".join(c for c in order_id if c.isdigit())
+            tool_context.state["validated_order"] = policy.digits_of(order_id)
+            _add_order(tool_context, "proven_orders", result.body["account_id"], order_id)
         return result.for_model()
 
     async def get_order(tool_context: ToolContext, order_id: str) -> dict[str, Any]:
@@ -104,6 +137,8 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
         result = await api.call("GET", f"/orders/{order_id}", _conversation(tool_context))
         if result.ok:
             order = dict(result.body)
+            if order["account_id"] != tool_context.state.get("account_id"):
+                return {"error": "that order is not on this customer's account"}
             here = sum(
                 r["amount"]
                 for r in tool_context.state.get("refunds", [])
@@ -118,8 +153,7 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
     async def check_return_eligibility(tool_context: ToolContext, order_id: str) -> dict[str, Any]:
         """[Membership Privileges] Decide whether an order can be returned under the
         membership rules. Look the order up first."""
-        digits = "".join(c for c in order_id if c.isdigit())
-        order = tool_context.state.get("orders", {}).get(digits)
+        order = tool_context.state.get("orders", {}).get(policy.digits_of(order_id))
         if order is None:
             return {"error": "look up the order with get_order first"}
         return policy.return_eligibility(
@@ -134,23 +168,37 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
     ) -> dict[str, Any]:
         """[Offer Refund] Refund an item. method is one of: gift card, add value, paper check,
         credit card, original payment."""
-        result = await api.call(
-            "POST",
-            "/refunds",
-            _conversation(tool_context),
-            {"order_id": order_id, "item": item, "amount": amount, "method": method},
-        )
-        if result.ok and not result.body["duplicate"]:
-            tool_context.state["refunds"] = [
-                *tool_context.state.get("refunds", []),
-                result.body["refund"],
-            ]
+        request = _same_words(order_id, item) | {
+            "amount": round(float(amount), 2),
+            "method": _tidy(method),
+        }
+        key = "|".join(str(v) for v in request.values())
+        # A model can ask for two refunds in one breath, and both pass the rules before either is
+        # paid. So a refund is written down before it is sent, with no pause in between.
+        log = dict(tool_context.state.get("refund_log", {}))
+        if problem := _another_refund(log, key, request):
+            return {"error": problem}
+        before = log.get(key, {}).get("status")
+        tool_context.state["refund_log"] = log | {key: request | {"status": "no answer"}}
+        result = await api.call("POST", "/refunds", _conversation(tool_context), request)
+        # The shop answers "duplicate" both when the model repeats itself and when the first try
+        # was paid but its answer got lost. Either way the refund must be remembered, once.
+        status = "paid" if result.ok or before == "paid" else "no answer"
+        if 400 <= result.status < 500 and before is None:
+            status = "refused"
+        log = tool_context.state["refund_log"]
+        tool_context.state["refund_log"] = {**log, key: request | {"status": status}}
+        if result.ok:
+            refunds = tool_context.state.get("refunds", [])
+            if result.body["refund"] not in refunds:
+                tool_context.state["refunds"] = [*refunds, result.body["refund"]]
         return result.for_model()
 
     async def cancel_item(tool_context: ToolContext, order_id: str, item: str) -> dict[str, Any]:
         """[Update Order] Remove an item from an order that has not shipped."""
+        order, name = _same_words(order_id, item).values()
         result = await api.call(
-            "POST", f"/orders/{order_id}/cancel-item", _conversation(tool_context), {"item": item}
+            "POST", f"/orders/{order}/cancel-item", _conversation(tool_context), {"item": name}
         )
         return result.for_model()
 
@@ -159,12 +207,13 @@ def make_tools(api: CustomerApi) -> dict[str, Callable[..., Any]]:
     ) -> dict[str, Any]:
         """[Update Order] Start a return. method is one of: by mail, in store,
         drop off center."""
-        result = await api.call(
-            "POST",
-            "/returns",
-            _conversation(tool_context),
-            {"order_id": order_id, "item": item, "method": method},
-        )
+        request = _same_words(order_id, item) | {"method": _tidy(method)}
+        result = await api.call("POST", "/returns", _conversation(tool_context), request)
+        if result.ok:
+            tool_context.state["return_log"] = {
+                **tool_context.state.get("return_log", {}),
+                policy.return_key(request): request["method"],
+            }
         return result.for_model()
 
     async def reset_password(

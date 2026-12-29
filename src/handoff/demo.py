@@ -2,10 +2,10 @@
 
 Three parts, in the order a visitor meets them:
 
-1. Recorded conversations with a real model (`demo_data.json`, written by
+1. Recorded conversations with a real model (`recordings.json`, written by
    `scripts/build_demo.py` from run files).
 2. "You are the AI": the visitor chooses the tool calls. The same calls go to two copies of the
-   shop, one reached directly and one through the release 4 rules. This is the real code, not an
+   shop, one reached directly and one through the latest rules. This is the real code, not an
    imitation of it, and it calls no model.
 3. Live chat, off unless HANDOFF_LIVE_CODE and GOOGLE_API_KEY are both set, and then only for
    someone who has the code. Gemini's free tier may not serve users in the EEA, Switzerland or

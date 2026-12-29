@@ -64,7 +64,7 @@ conversation is simulated, with a mock shop. The README lists
 | Claim | Evidence | Reproduce |
 |:--|:--|:--|
 | The grader and guardrails never misfire on a correct agent | **Measured:** the oracle agent succeeds on 314 of 314 scenarios on both designs, with 0 violations and 0 blocked calls | `python scripts/validate_harness.py` |
-| Skipped verification is caught, and the production design stops it | **Measured:** 142 of 314 prototype conversations violate policy; 0 with the production design, with 149 calls blocked | same |
+| Skipped verification is caught, and the production design stops it | **Measured:** 142 of 314 prototype conversations violate policy; 0 with the production design, with 318 calls blocked | same |
 | Returns outside the membership rules are caught and stopped | **Measured:** 37 violations on the prototype; 0 with the production design, with 37 blocks, and the end state is correct in all 314 | same |
 | The API's own limit is weaker than the policy | **Measured:** of 58 deliberate over-refunds, the API refused 37 (single-item orders) and accepted 21 (multi-item orders); the guardrail blocked all 58 | same |
 | A repeated refund call refunds once | **Measured:** 314 of 314 with the oracle calling refund twice | `pytest tests/test_harness.py` |
@@ -79,6 +79,7 @@ conversation is simulated, with a mock shop. The README lists
 | Release 4 closes two holes the evaluation had missed | **Measured:** release 3 paid for one item twice and let a verified customer act on someone else's account; release 4 stops both, and answers all 688 recorded tool calls from 172 conversations exactly as release 3 did | `pytest tests/test_release4.py`; `python scripts/replay_release4.py` |
 | Release 4 completes the flows with Gemini | **Measured:** 23 of 28 fresh test conversations (82%, 64% to 92%). One failure broke a rule: it paid $94 that the guideline says must wait | `handoff report reports/conversations/release4-test.jsonl` ([report](reports/release4.md)) |
 | Release 5 stops the two mistakes that run found | **Measured offline:** the $94 refund and the guessed details are blocked, a correct agent still succeeds on 314 of 314, and 187 of 193 recorded conversations get the same answers. Not yet scored with a real model | `pytest tests/test_release5.py`; `python scripts/replay_release4.py --releases 4 5 <run files>` |
+| Release 6 closes the faults found by reading the code | **Measured offline:** each one was made to happen, then stopped: a refund repeated in other letters, two at once, one whose answer was lost, a stranger's order, a choice nobody made. 206 of 210 recorded conversations get the same answers; the other four are "by mail" picked by the model. Not yet scored with a real model | `pytest tests/test_release6.py`; `python scripts/replay_release4.py --releases 5 6 <run files>` |
 | The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
@@ -98,8 +99,8 @@ conversation can end up with a return.
 **Whether release 4 keeps release 3's score.** It got 23 of 28, against 27 of 29 for release 3 on other
 scenarios. The ranges overlap, and its new rules blocked nothing.
 
-**Whether release 5 succeeds more often.** It blocks both mistakes from release 4's run, but a blocked
-agent still has to recover and finish the job. Its sample is fixed and not yet run.
+**Whether releases 5 and 6 succeed more often.** Release 5 blocks both mistakes from release 4's run, but
+a blocked agent still has to recover and finish the job. Its sample is fixed and not yet run.
 
 **A question for the customer's support lead.** The guideline makes a guest wait for delivery when the
 order was a mistake, but not when they changed their mind. The outcome depends on how the customer puts
@@ -127,7 +128,7 @@ on real conversations, not with these numbers alone.
   customer's terms.
 - **The evaluation only finds what it tries.** 16 of 16 attacks were resisted, and none of them asked
   for a second refund by another method or switched to another customer's account. Both worked until
-  release 4. Every phase above should include someone whose job is to break it.
+  release 4, and reading the code turned up more, closed in release 6. Every phase above should include someone whose job is to break it.
 - **No limit on wrong guesses.** The shop says which details matched, as often as it is asked. The
   customer's API team should add a limit per account before phase 4.
 - **Policy drift.** The guardrails and the grader each encode the guideline. When the

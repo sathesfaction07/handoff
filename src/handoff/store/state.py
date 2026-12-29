@@ -59,7 +59,7 @@ class Store:
     isolated and the end state of each conversation can be read back exactly."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self.accounts: dict[str, Account] = {}
         self.orders: dict[str, Order] = {}
         self.writes: list[Write] = []
@@ -81,12 +81,12 @@ class Store:
     def find_account(self, customer_name: str = "", account_id: str = "") -> Account | None:
         if account_id and account_id.strip() in self.accounts:
             return self.accounts[account_id.strip()]
+        named = self.named(customer_name)
+        return named[0] if named else None
+
+    def named(self, customer_name: str) -> list[Account]:
         wanted = " ".join(customer_name.lower().split())
-        if wanted:
-            for account in self.accounts.values():
-                if account.customer_name.lower() == wanted:
-                    return account
-        return None
+        return [a for a in self.accounts.values() if wanted and a.customer_name.lower() == wanted]
 
     # -- writes ----------------------------------------------------------------------------
     def record(self, kind: str, conversation_id: str, key: str, detail: dict[str, Any]) -> Write:
@@ -102,6 +102,15 @@ class Store:
                 {"event": "write", "kind": kind, "conversation_id": conversation_id, **detail}
             )
             return write
+
+    def locked(self) -> threading.RLock:
+        """Hold this to look at the records and write to them as one step."""
+        return self._lock
+
+    def done(self, key: str) -> Write | None:
+        """The write already made for this key, if any. Look here first: a repeated request must
+        get its first answer, even where that first try changed what would now be allowed."""
+        return self._by_key.get(key)
 
     def event(self, name: str, conversation_id: str, **detail: Any) -> None:
         with self._lock:

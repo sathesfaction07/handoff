@@ -27,9 +27,9 @@ from handoff.evals.customers import RuleCustomer
 from handoff.evals.grade import grade
 from handoff.tracing import TracePlugin
 
-# What the managed runtime installs: the same pins as the package, plus the runtime's SDK.
+# What the managed runtime installs: the same ADK as the package, plus the runtime's SDK.
 REQUIREMENTS = [
-    "google-adk>=1.0",
+    "google-adk>=2.15",
     "google-cloud-aiplatform[agent_engines,adk]>=1.110",
     "httpx>=0.27",
     "fastapi>=0.110",
@@ -53,7 +53,9 @@ def make_app(agent: Any, local: bool = False) -> Any:
         vertexai.init(
             project=LOCAL_PROJECT, location="europe-west1", credentials=AnonymousCredentials()
         )
-    return agent_engines.AdkApp(agent=agent, app_name=APP_NAME, plugins=[TracePlugin()])
+    return agent_engines.AdkApp(
+        agent=agent, app_name=APP_NAME, plugins=[TracePlugin(remember=False)]
+    )
 
 
 def production_agent(model: Any, api: CustomerApi) -> Any:
@@ -86,6 +88,7 @@ def deploy_settings(
             "GOOGLE_GENAI_USE_VERTEXAI": "true",
             "GOOGLE_CLOUD_LOCATION": region,
             "CUSTOMER_API_URL": customer_api_url,
+            "HANDOFF_TODAY": "real",  # the calendar; the tests use a fixed day in 2020
             "CUSTOMER_API_TOKEN": env_var.SecretRef(secret=token_secret, version="latest"),
         },
         "service_account": service_account,
