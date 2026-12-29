@@ -5,7 +5,7 @@ perfect agent; each fault makes it misbehave in one known way. Every row is all
 314 scenarios through the real agents, tools, API and grader, with the
 rule-based customer. Regenerate with `python scripts/validate_harness.py`.
 
-**Code tested:** 27c6345 with uncommitted changes. Every conversation is simulated, with a mock shop:
+**Code tested:** release 6, `9d0392b` on the `fixes` branch. Every conversation is simulated, with a mock shop:
 `production` is the name of the finished design, not a live service.
 
 Rates are shown with 95% Wilson intervals.
