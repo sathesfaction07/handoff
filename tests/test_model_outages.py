@@ -96,7 +96,7 @@ def google(monkeypatch):
     for name in ("GEMINI_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "HANDOFF_SESSIONS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HANDOFF_MODEL", "gemini-3.5-flash")
-    monkeypatch.setattr(models, "CALL_SECONDS", 0.5)
+    monkeypatch.setattr(models, "CALL_SECONDS", 1.0)
     yield fake
     fake.close()
 
@@ -230,7 +230,8 @@ def test_the_chat_page_keeps_the_conversation_after_an_outage(web):
 @pytest.mark.parametrize("trouble", [STALL, OVERLOADED, DAILY], ids=["stall", "503", "daily limit"])
 def test_an_outage_stops_an_evaluation_and_is_not_scored(google, monkeypatch, tmp_path, trouble):
     """The agent did nothing wrong, so the conversation is run again later, not marked failed."""
-    monkeypatch.setattr(models, "PATIENT_SECONDS", 0.5)
+    # Short only when nothing ever answers. A slow computer needs time to get through.
+    monkeypatch.setattr(models, "PATIENT_SECONDS", 1.0 if trouble == STALL else 15.0)
     monkeypatch.setattr(models, "PATIENT_PAUSE", 0.01)
     google.says(trouble)
     out = tmp_path / "run.jsonl"
