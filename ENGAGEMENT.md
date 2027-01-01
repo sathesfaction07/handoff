@@ -78,8 +78,9 @@ conversation is simulated, with a mock shop. The README lists
 | Release 3 stops wrong-item refunds without losing good ones | **Measured:** on 29 fresh test scenarios, 27 succeed against release 2's 24; 0 wrong-item refunds against 3; release 2 never succeeded where release 3 failed | `handoff report runs/release3-test.jsonl` ([report](reports/release3.md)) |
 | Release 4 closes two holes the evaluation had missed | **Measured:** release 3 paid for one item twice and let a verified customer act on someone else's account; release 4 stops both, and answers all 688 recorded tool calls from 172 conversations exactly as release 3 did | `pytest tests/test_release4.py`; `python scripts/replay_release4.py` |
 | Release 4 completes the flows with Gemini | **Measured:** 23 of 28 fresh test conversations (82%, 64% to 92%). One failure broke a rule: it paid $94 that the guideline says must wait | `handoff report reports/conversations/release4-test.jsonl` ([report](reports/release4.md)) |
-| Release 5 stops the two mistakes that run found | **Measured offline:** the $94 refund and the guessed details are blocked, a correct agent still succeeds on 314 of 314, and 187 of 193 recorded conversations get the same answers. Not yet scored with a real model | `pytest tests/test_release5.py`; `python scripts/replay_release4.py --releases 4 5 <run files>` |
-| Release 6 closes the faults found by reading the code | **Measured offline:** each one was made to happen, then stopped: a refund repeated in other letters, two at once, one whose answer was lost, a stranger's order, a choice nobody made. 206 of 210 recorded conversations get the same answers; the other four are "by mail" picked by the model. Not yet scored with a real model | `pytest tests/test_release6.py`; `python scripts/replay_release4.py --releases 5 6 <run files>` |
+| Release 5 stops the two mistakes that run found | **Measured offline:** the $94 refund and the guessed details are blocked, a correct agent still succeeds on 314 of 314, and 187 of 193 recorded conversations get the same answers | `pytest tests/test_release5.py`; `python scripts/replay_release4.py --releases 4 5 <run files>` |
+| Release 6 closes the faults found by reading the code | **Measured offline:** each one was made to happen, then stopped: a refund repeated in other letters, two at once, one whose answer was lost, a stranger's order, a choice nobody made. 206 of 210 recorded conversations get the same answers; the other four are "by mail" picked by the model | `pytest tests/test_release6.py`; `python scripts/replay_release4.py --releases 5 6 <run files>` |
+| Release 6 completes the flows with Gemini | **Measured:** 14 of 15 fresh test conversations (93%, 70% to 99%) and 20 of 22 from the dev split. No rule was broken. The checkpoint stopped 12 calls | `handoff report reports/conversations/release6-test.jsonl` ([report](reports/release6.md)) |
 | The deployable Agent Engine app works | **Measured:** one conversation per flow through the exact AdkApp, locally with the oracle, 8 of 8 succeed | `python scripts/deploy_agent_engine.py` (CI) |
 
 ## What is not yet proven, and how the engagement proves it
@@ -100,7 +101,9 @@ conversation can end up with a return.
 scenarios. The ranges overlap, and its new rules blocked nothing.
 
 **Whether releases 5 and 6 succeed more often.** Release 5 blocks both mistakes from release 4's run, but
-a blocked agent still has to recover and finish the job. Its sample is fixed and not yet run.
+a blocked agent still has to recover and finish the job. It did so in 3 of the 5 conversations where something was
+blocked. Release 6, which includes release 5, got 14 of 15, on other conversations than release 4's 23 of 28
+([why they can't be compared](reports/release6.md)).
 
 **A question for the customer's support lead.** The guideline makes a guest wait for delivery when the
 order was a mistake, but not when they changed their mind. The outcome depends on how the customer puts
